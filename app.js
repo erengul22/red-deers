@@ -58,6 +58,9 @@ const saveLocal = () => lsSet('reddeers-local', local);
 
 const isStaff = () => S.me && ['coach', 'admin'].includes(S.me.role);
 const isAdmin = () => S.me && S.me.role === 'admin';
+// Oynayan kişi: oyuncu rolü ya da profilinde "Ben de oyuncuyum" diyen koç/yönetici.
+const playsM = m => m && (m.role === 'player' || (['coach', 'admin'].includes(m.role) && !!m.plays));
+const isPlayer = () => playsM(S.me);
 const approvedMembers = () => S.members.filter(m => ['player', 'coach', 'admin'].includes(m.role));
 // excuses koleksiyonu iki durumu tutar: status 'geliyor' = katılım onayı, diğerleri = mazeret (gelemiyor).
 const EX = () => S.excuses.filter(e => e.status !== 'geliyor');
@@ -106,7 +109,7 @@ const Demo = {
     const id = S.me?.id || uid();
     S.me = { ...(S.me || {}), id, ...p };
     const i = S.members.findIndex(m => m.id === id);
-    const m = { id, name: p.name, pos: p.pos, no: p.no, role: S.me.role, at: Date.now() };
+    const m = { id, name: p.name, pos: p.pos, no: p.no, role: S.me.role, plays: !!S.me.plays, at: Date.now() };
     if (i >= 0) S.members[i] = m; else S.members.push(m);
     this.save();
   },
@@ -147,7 +150,7 @@ const Live = {
   async saveProfile(p) {
     const ref = FB.doc(db, 'users', S.me.id);
     const { name, pos, no } = p;
-    if (S.me.role) await FB.updateDoc(ref, { name, pos, no });
+    if (S.me.role) await FB.updateDoc(ref, p.plays === undefined ? { name, pos, no } : { name, pos, no, plays: !!p.plays });
     else await FB.setDoc(ref, { name, pos, no, email: auth.currentUser.email || '', role: 'pending', at: Date.now() });
   },
   async setRole(id, role) { await FB.updateDoc(FB.doc(db, 'users', id), { role }); },
@@ -407,7 +410,7 @@ function vTakvim() {
   </div>
   <h3>${fmtDate(calSel)}</h3>
   ${tr ? `<div class="card"><div class="row"><div class="grow"><b>Antrenman</b><div class="muted">${esc(timeOf(calSel))} · ${esc(S.settings.trainingPlace)}</div></div>
-     ${!isStaff() && !past ? `<button class="btn sm" data-excuse="${calSel}">Gelemeyeceğim</button>` : ''}</div>
+     ${isPlayer() && !past ? `<button class="btn sm" data-excuse="${calSel}">Gelemeyeceğim</button>` : ''}</div>
      ${dayEx.length ? `<div class="muted small" style="margin-top:8px">Gelemeyecek: ${dayEx.map(e => esc(e.name) + ' (#' + esc(e.no) + ')').join(', ')}</div>` : ''}</div>` : ''}
   ${dayEvents.map(e => `<div class="card"><b>${esc(e.title)}</b><div class="muted">${esc(e.note)}</div>
      ${isStaff() ? `<button class="btn ghost sm" style="margin-top:8px" data-delev="${e.id}">Sil</button>` : ''}</div>`).join('')}
@@ -502,13 +505,13 @@ function vAntrenman() {
   ${days.map(d => {
     const all = S.excuses.filter(e => e.date === d), ex = all.filter(e => e.status !== 'geliyor'), go = all.filter(e => e.status === 'geliyor');
     const answered = new Set(all.map(e => e.playerId));
-    const noAns = S.members.filter(m => m.role === 'player' && !answered.has(m.id)).sort((a, b) => (Number(a.no) || 999) - (Number(b.no) || 999));
+    const noAns = S.members.filter(m => playsM(m) && !answered.has(m.id)).sort((a, b) => (Number(a.no) || 999) - (Number(b.no) || 999));
     const mine = myRsvp(d), isGo = mine && mine.status === 'geliyor', isEx = mine && !isGo;
     const chip = m => `<span class="chip">#${esc(m.no || '-')} ${esc(m.name)}</span>`;
     return `<div class="card">
      <div class="row"><b class="grow">${fmtDate(d)} · ${esc(timeOf(d))}</b></div>
      <div class="rsvp-sum"><span class="pill ok">${go.length} geliyor</span><span class="pill ${ex.length ? 'warn' : ''}">${ex.length} gelemiyor</span><span class="pill">${noAns.length} cevap yok</span></div>
-     ${S.me.role === 'player' ? `<div class="rsvp"><button class="btn sm ${isGo ? 'ok' : 'ghost'}" data-go="${d}">${isGo ? '✓ ' : ''}Geliyorum</button><button class="btn sm ${isEx ? 'no' : 'ghost'}" data-nogo="${d}">${isEx ? '✓ ' : ''}Gelemiyorum</button></div>` : ''}
+     ${isPlayer() ? `<div class="rsvp"><button class="btn sm ${isGo ? 'ok' : 'ghost'}" data-go="${d}">${isGo ? '✓ ' : ''}Geliyorum</button><button class="btn sm ${isEx ? 'no' : 'ghost'}" data-nogo="${d}">${isEx ? '✓ ' : ''}Gelemiyorum</button></div>` : ''}
      ${ex.length ? `<div class="muted small" style="margin-top:12px">Gelemeyecekler</div>` : ''}
      ${ex.map(e => `<div class="row" style="margin-top:8px"><span class="pill">#${esc(e.no)}</span><div class="grow"><b>${esc(e.name)}</b> <span class="muted small">${esc(posShort(e.pos))}</span><div class="muted small">${esc(e.reason)}</div></div>
        ${e.playerId === S.me.id ? `<button class="btn ghost sm" data-delex="${e.id}">Geri al</button>` : ''}</div>`).join('')}
@@ -556,12 +559,12 @@ function vAgirlik() {
   const weekStart = addDays(today(), -6).getTime();
   const mine = S.gym.filter(g => g.playerId === S.me.id);
   const list = isStaff() ? S.gym : mine;
-  const head = !isStaff()
-    ? `<div class="card"><div class="row"><div class="grow"><div class="muted small">Son 7 gün</div><b class="num">${mine.filter(g => g.at >= weekStart).length} salon günü</b></div>
+  const pCard = `<div class="card"><div class="row"><div class="grow"><div class="muted small">Son 7 gün</div><b class="num">${mine.filter(g => g.at >= weekStart).length} salon günü</b></div>
         <label class="btn" style="margin:0;color:#fff">Fotoğraf ekle<input type="file" accept="image/*" id="gymIn" class="hidden"></label></div>
-        <div class="muted small" style="margin-top:8px">Salondayken fotoğraf çek, koç görsün.</div></div>`
-    : `<div class="card"><div class="muted small">Takımın son 7 günü</div><b class="num">${S.gym.filter(g => g.at >= weekStart).length} salon fotoğrafı</b>
+        <div class="muted small" style="margin-top:8px">Salondayken fotoğraf çek, koç görsün.</div></div>`;
+  const sCard = `<div class="card"><div class="muted small">Takımın son 7 günü</div><b class="num">${S.gym.filter(g => g.at >= weekStart).length} salon fotoğrafı</b>
         <div class="muted small" style="margin-top:6px">${leaderboard(weekStart)}</div></div>`;
+  const head = (isPlayer() || !isStaff() ? pCard : '') + (isStaff() ? sCard : '');
   return `${head}<h3>${isStaff() ? 'Son fotoğraflar' : 'Fotoğraflarım'}</h3>
   ${list.length ? `<div class="photos">${[...list].sort((a, b) => b.at - a.at).map(g => `<figure data-ph="${g.id}"><img src="${g.img}" alt="" loading="lazy"><figcaption>${isStaff() ? esc(g.name) + '<br>' : ''}${new Date(g.at).toLocaleDateString('tr-TR')}</figcaption></figure>`).join('')}</div>`
     : '<div class="empty">Henüz fotoğraf yok.</div>'}`;
@@ -618,7 +621,7 @@ function vMerch() {
   const head = `<div class="seg"><button data-seg="urunler" class="${merchSeg === 'urunler' ? 'on' : ''}">Ürünler</button><button data-seg="siparis" class="${merchSeg === 'siparis' ? 'on' : ''}">${isStaff() ? 'Tüm siparişler' : 'Siparişlerim'} (${orders.length})</button></div>`;
   if (merchSeg === 'urunler') return head + S.products.map(p => `<div class="card prod"><div class="ph" ${p.img ? `data-zoom="${p.id}"` : ''}>${p.img ? `<img src="${p.img}" alt="">` : (MERCH_ICON[p.icon] || MERCH_ICON.tee)}</div>
      <div class="grow"><b>${esc(p.name)}</b>${prodOpts(p).length > 1 ? prodOpts(p).map(o => `<div class="muted small">${esc(o.n)}: ${o.p} ₺</div>`).join('') : `<div class="muted">${prodOpts(p)[0].p} ₺</div>`}</div>
-     ${!isStaff() ? `<button class="btn sm" data-buy="${p.id}">Sipariş</button>` : `<div class="col"><button class="btn ghost sm" data-editp="${p.id}">Düzenle</button><button class="btn ghost sm" data-delp="${p.id}">Sil</button></div>`}</div>`).join('')
+     <div class="col">${isPlayer() || !isStaff() ? `<button class="btn sm" data-buy="${p.id}">Sipariş</button>` : ''}${isStaff() ? `<button class="btn ghost sm" data-editp="${p.id}">Düzenle</button><button class="btn ghost sm" data-delp="${p.id}">Sil</button>` : ''}</div></div>`).join('')
     + (isStaff() ? `<button class="btn block" id="addP">+ Ürün ekle</button><div class="card" style="margin-top:12px"><div class="muted small">Ödeme bilgisi</div>${iban}<button class="btn ghost sm" style="margin-top:8px" id="editIban">IBAN'ı düzenle</button></div>` : '');
   const total = orders.filter(o => o.status !== 'odendi').reduce((s, o) => s + oPrice(o) * o.qty, 0);
   return head + (isStaff() && orders.length ? `<div class="card"><div class="row"><div class="grow"><div class="muted small">Bekleyen ödeme</div><b class="num">${total} ₺</b></div><button class="btn sm" id="xlsx">Excel'e aktar</button></div></div>` : '')
@@ -626,7 +629,7 @@ function vMerch() {
      <div class="row"><b class="grow">${esc(oName(o))} · ${esc(o.size)} · ${o.qty} adet</b>${st(o)}</div>
      <div class="muted small" style="margin-top:4px">${isStaff() ? esc(o.name) + ' (#' + esc(o.no) + ') · ' : ''}${oPrice(o) * o.qty} ₺ · ${ago(o.at)}</div>
      ${isStaff() ? `<button class="btn ${o.status === 'odendi' ? 'ghost' : 'ok'} sm" style="margin-top:10px" data-pay="${o.id}">${o.status === 'odendi' ? 'Ödenmedi yap' : 'Ödendi olarak işaretle'}</button>` : ''}
-     ${!isStaff() && o.status !== 'odendi' ? `<div class="muted small" style="margin-top:8px">Ödemeyi aşağıdaki IBAN'a yap, açıklamaya adını yaz.</div><div style="margin-top:6px">${iban}</div>` : ''}
+     ${o.playerId === S.me.id && o.status !== 'odendi' ? `<div class="muted small" style="margin-top:8px">Ödemeyi aşağıdaki IBAN'a yap, açıklamaya adını yaz.</div><div style="margin-top:6px">${iban}</div>` : ''}
      </div>`).join('') : '<div class="empty">Sipariş yok.</div>');
 }
 bind.merch = () => {
@@ -839,6 +842,7 @@ function openProfile() {
     <label for="pfN">Adın soyadın</label><input id="pfN" value="${esc(me.name || '')}" maxlength="50">
     <label for="pfP">Mevki</label>${positionSelect('pfP', me.pos)}
     <label for="pfNo">Forma numarası</label><input id="pfNo" value="${esc(me.no || '')}" inputmode="numeric" maxlength="2">
+    ${isStaff() ? `<label style="display:flex;align-items:center;gap:10px;color:var(--text);margin-top:14px"><input type="checkbox" id="pfPl" style="width:22px;height:22px;-webkit-appearance:checkbox;appearance:auto" ${me.plays ? 'checked' : ''}>Ben de oyuncuyum</label><div class="muted small">İşaretlersen yönetici yetkilerin kalır; Geliyorum/Gelemiyorum, sipariş ve salon fotoğrafı düğmeleri sana da görünür.</div>` : ''}
     ${!LIVE ? `<label for="pfR">Rol (deneme için)</label><select id="pfR">${['player', 'coach', 'admin'].map(r => `<option value="${r}" ${me.role === r ? 'selected' : ''}>${ROLE_TR[r]}</option>`).join('')}</select>` : ''}
     <button class="btn block" style="margin-top:16px" id="pfSave">Kaydet</button>
     ${notifOn ? '' : '<button class="btn ghost block" style="margin-top:8px" id="notifBtn">Bildirimlere izin ver</button>'}
@@ -848,6 +852,7 @@ function openProfile() {
   $('pfSave').onclick = () => {
     const p = { name: $('pfN').value.trim(), pos: $('pfP').value, no: $('pfNo').value.trim() };
     if (!LIVE) p.role = $('pfR').value;
+    if ($('pfPl')) p.plays = $('pfPl').checked;
     if (!p.name) return toast('Ad gerekli');
     busy($('pfSave'), async () => { await B.saveProfile(p); closeSheet(); render(); toast('Kaydedildi'); });
   };
