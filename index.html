@@ -25,7 +25,8 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
   font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
-body{overscroll-behavior-y:none}
+html,body{overscroll-behavior:none}
+body.lock{overflow:hidden;position:fixed;left:0;right:0;width:100%}
 button,input,select,textarea{font:inherit;color:inherit}
 .hidden{display:none!important}
 
@@ -114,7 +115,8 @@ nav button.on svg{stroke:var(--accent)}
 /* Pencere (sheet) */
 #sheet{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center}
 #sheet .in{background:var(--bg2);width:100%;max-width:640px;border-radius:20px 20px 0 0;padding:18px 16px calc(var(--sb) + 18px);
-  max-height:88vh;overflow:auto;border-top:1px solid var(--line)}
+  max-height:88vh;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;border-top:1px solid var(--line);position:relative}
+#sheet::after{content:'';position:absolute;left:0;right:0;top:100%;height:120px;background:var(--bg2)}
 #sheet .grab{width:40px;height:5px;background:var(--line);border-radius:3px;margin:0 auto 12px}
 #sheet .xbtn{position:sticky;top:0;float:right;margin:-6px -4px 0 8px;z-index:2;width:36px;height:36px;border-radius:50%;border:1px solid var(--line);
   background:rgba(23,10,13,.9);color:var(--text);font-size:17px;line-height:1;cursor:pointer}

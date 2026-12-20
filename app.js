@@ -200,10 +200,15 @@ const B = LIVE ? Live : Demo;
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.add('hidden'), 2600); }
 function openSheet(html) {
   $('sheetIn').innerHTML = '<button class="xbtn" id="sheetX" aria-label="Kapat">✕</button><div class="grab"></div>' + html;
+  if (!document.body.classList.contains('lock')) { lockY = window.scrollY; document.body.style.top = -lockY + 'px'; document.body.classList.add('lock'); }
   $('sheet').classList.remove('hidden'); $('sheetIn').scrollTop = 0;
   $('sheetX').onclick = closeSheet;
 }
-function closeSheet() { $('sheet').classList.add('hidden'); }
+let lockY = 0;
+function closeSheet() {
+  $('sheet').classList.add('hidden');
+  if (document.body.classList.contains('lock')) { document.body.classList.remove('lock'); document.body.style.top = ''; window.scrollTo(0, lockY); }
+}
 $('sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
 async function busy(btn, fn) {
   if (btn.disabled) return; btn.disabled = true;
