@@ -24,4 +24,4 @@ export const firebaseConfig = {
 export const vapidKey = 'BAV8f1SBBVmualaiWryXXOBlckFdUApVJyrhx15XxEaQ7b4Uaq4J_koXhRB1xDGr7CeA9lUIyxAOqqXyxLWmBSU';
 
 // Cloudflare'deki bildirim servisinin adresi, ör. https://red-deers-push.KULLANICI.workers.dev
-export const pushUrl = '';
+export const pushUrl = 'https://red-deers-push.erengl778.workers.dev';
