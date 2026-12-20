@@ -131,7 +131,7 @@ const Live = {
         S.me = { id: user.uid, ...snap.data() };
         if (S.me.role === 'pending') return showGate('pending');
         if (S.me.role === 'rejected') return showGate('rejected');
-        if (prevRole !== S.me.role || !unsub.length) { startListeners(); enterApp(); }
+        if (prevRole !== S.me.role || !unsub.length) { startListeners(); enterApp(); registerPushToken().catch(() => { }); }
         else render();
       }, err => { console.error(err); showGate('login'); });
     });
@@ -719,6 +719,19 @@ function openProfile() {
   };
 }
 
+// Bildirim izni zaten verilmişse (ör. eski sürümde), telefonu sessizce bildirim listesine kaydet.
+async function registerPushToken() {
+  if (!LIVE || !S.me || !vapidKey) return;
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  try {
+    if (!(await FB.isSupported())) return;
+    const reg = await navigator.serviceWorker.ready;
+    const token = await FB.getToken(FB.getMessaging(), { vapidKey, serviceWorkerRegistration: reg });
+    if (token) await FB.setDoc(FB.doc(db, 'pushTokens', S.me.id), { tokens: FB.arrayUnion(token), at: Date.now() }, { merge: true });
+    return token;
+  } catch (e) { console.warn('push kayıt', e); throw e; }
+}
+
 async function enableNotifications() {
   if (!('Notification' in window)) return toast('Bu tarayıcı bildirimi desteklemiyor');
   if (isIOS && !isStandalone()) return toast('Önce ana ekrana ekleyip oradan aç');
@@ -727,10 +740,8 @@ async function enableNotifications() {
   if (LIVE) {
     try {
       if (!(await FB.isSupported())) { toast('Bu cihaz bildirimi desteklemiyor'); return; }
-      const reg = await navigator.serviceWorker.ready;
-      const token = await FB.getToken(FB.getMessaging(), { vapidKey, serviceWorkerRegistration: reg });
-      await FB.setDoc(FB.doc(db, 'pushTokens', S.me.id), { tokens: FB.arrayUnion(token), at: Date.now() }, { merge: true });
-    } catch (e) { console.error(e); toast('Bildirim kaydı yapılamadı'); return; }
+      if (!(await registerPushToken())) throw new Error('token yok');
+    } catch (e) { console.error(e); toast('Bildirim kaydı yapılamadı: ' + (e.code || e.message || '')); return; }
   }
   toast('Bildirimler açık'); closeSheet(); render();
 }
