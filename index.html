@@ -121,16 +121,37 @@ nav button.on svg{stroke:var(--accent)}
 .seg button{flex:1;border:0;background:none;padding:9px;border-radius:9px;font-weight:600;color:var(--muted);cursor:pointer}
 .seg button.on{background:var(--wine2);color:#fff}
 .demo{font-size:12px;color:var(--muted);text-align:center;margin-top:20px}
+.banner{background:linear-gradient(135deg,var(--wine),#2a0810);border:1px solid var(--wine2);border-radius:14px;padding:12px 14px;margin-bottom:12px;font-size:14px}
+.banner b{display:block;margin-bottom:4px}
+#gate{min-height:100vh;padding:calc(var(--st) + 30px) 18px calc(var(--sb) + 30px);max-width:460px;margin:0 auto}
+#gate .logo{display:block;width:150px;margin:0 auto 6px;filter:drop-shadow(0 8px 30px rgba(200,50,63,.35))}
+#gate h2{text-align:center}
+.center{text-align:center}
+.err{color:#ff8f98;font-size:14px;margin-top:10px;min-height:1em}
+.link{background:none;border:0;color:var(--text);text-decoration:underline;padding:10px;cursor:pointer;font-size:14px}
+.mrow{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.mrow:last-child{border-bottom:0}
+.mrow select{width:auto;padding:8px 10px;font-size:14px}
+.btn.ok{background:#2f7d4f}
+.btn.no{background:transparent;border:1px solid #7a2b33;color:#ff8f98}
+.btn:disabled{opacity:.5}
 </style>
 </head>
 <body>
 
+
 <div id="cover"><img src="icons/logo.png" alt="Red Deers"><div class="t">RED DEERS · AMERİKAN FUTBOLU</div></div>
+
+<div id="gate" class="hidden"></div>
 
 <div id="app" class="hidden">
   <header>
     <img src="icons/logo.png" alt="">
     <h1 id="title">Takvim</h1>
+    <button class="iconbtn hidden" id="usersBtn" aria-label="Üyeler">
+      <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5c2.2.6 3.5 2.4 3.5 5.5"/></svg>
+      <span class="badge hidden" id="usersBadge">0</span>
+    </button>
     <button class="iconbtn" id="bellBtn" aria-label="Bildirimler">
       <svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
       <span class="badge hidden" id="bellBadge">0</span>
@@ -145,396 +166,6 @@ nav button.on svg{stroke:var(--accent)}
 
 <div id="sheet" class="hidden"><div class="in" id="sheetIn"></div></div>
 <div id="toast" class="hidden"></div>
-
-<script>
-/* ============ Veri katmanı (prototip: telefonda saklanır) ============
-   Gerçek sürümde bu kısım Firebase/Supabase'e bağlanacak; ekranlar aynı kalacak. */
-const KEY = 'reddeers-proto-v2';
-const IBAN = 'TR00 0000 0000 0000 0000 0000 00';   // örnek, gerçek IBAN değil
-const IBAN_NAME = 'Red Deers Takım Hesabı';
-
-function iso(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
-function addDays(d,n){ const x=new Date(d); x.setDate(x.getDate()+n); return x; }
-function uid(){ return Math.random().toString(36).slice(2,10); }
-
-function seed(){
-  const t = new Date(); t.setHours(0,0,0,0);
-  return {
-    me: null,
-    trainingWeekdays: [2,4,6],          // Salı, Perşembe, Cumartesi
-    trainingTime: '19:30',
-    trainingPlace: 'Ana saha',
-    players: [
-      {id:'p1',name:'Mert Yılmaz',pos:'QB (Quarterback)',no:'12'},
-      {id:'p2',name:'Can Demir',pos:'LB (Linebacker)',no:'54'},
-      {id:'p3',name:'Emre Kaya',pos:'WR (Wide Receiver)',no:'81'},
-      {id:'p4',name:'Burak Şahin',pos:'OT (Offensive Tackle)',no:'74'}
-    ],
-    events: [
-      {id:uid(),date:iso(addDays(t,9)),title:'Scrimmage (hazırlık maçı)',note:'Saat 14:00, tam ekipman'},
-      {id:uid(),date:iso(addDays(t,16)),title:'Film analizi',note:'Antrenman öncesi, kulüp odası'}
-    ],
-    announcements: [
-      {id:uid(),at:Date.now()-86400000*2,by:'Koç',title:'Yeni sezon kıyafetleri',body:'Merch sekmesinden sipariş verebilirsiniz. Ödemeyi IBAN\'a yapıp açıklamaya adınızı yazın.'},
-      {id:uid(),at:Date.now()-3600000*5,by:'Koç',title:'Cumartesi antrenmanı',body:'Bu cumartesi tam ekipman (kask + pad) antrenmanı. 30 dakika erken gelin.'}
-    ],
-    excuses: [
-      {id:uid(),playerId:'p2',name:'Can Demir',no:'54',pos:'LB (Linebacker)',date:iso(nextTraining(t,[2,4,6])),reason:'İş toplantısı',at:Date.now()-7200000}
-    ],
-    gym: [],
-    products: [
-      {id:'m1',name:'Maç forması (numaralı)',price:1200,emoji:'jersey',sizes:['S','M','L','XL','XXL','3XL']},
-      {id:'m2',name:'Kapüşonlu sweat',price:950,emoji:'hoodie',sizes:['S','M','L','XL','XXL','3XL']},
-      {id:'m3',name:'Antrenman tişörtü',price:450,emoji:'tee',sizes:['S','M','L','XL','XXL','3XL']},
-      {id:'m4',name:'Şapka',price:350,emoji:'cap',sizes:['Standart']}
-    ],
-    orders: [
-      {id:uid(),playerId:'p3',name:'Emre Kaya',no:'81',productId:'m1',size:'L',qty:1,status:'bekliyor',at:Date.now()-86400000}
-    ],
-    inbox: [],  // koça giden bildirimler
-    seenAnn: 0
-  };
-}
-function nextTraining(from,wd){ for(let i=0;i<14;i++){ const d=addDays(from,i); if(wd.includes(d.getDay())) return d; } return from; }
-
-let S;
-try { S = JSON.parse(localStorage.getItem(KEY)) || seed(); } catch(e){ S = seed(); }
-function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){ toast('Telefon hafızası doldu, eski fotoğrafları silin.'); } }
-
-const POSITIONS = {
-  'Hücum': ['QB (Quarterback)','RB (Running Back)','FB (Fullback)','WR (Wide Receiver)','TE (Tight End)','C (Center)','OG (Offensive Guard)','OT (Offensive Tackle)'],
-  'Savunma': ['DE (Defensive End)','DT (Defensive Tackle)','NT (Nose Tackle)','LB (Linebacker)','CB (Cornerback)','S (Safety)'],
-  'Özel takım': ['K (Kicker)','P (Punter)','LS (Long Snapper)','KR/PR (Returner)']
-};
-const posShort = p => String(p||'').split(' ')[0];
-const isCoach = () => S.me && S.me.role === 'coach';
-const TR_DAYS = ['Pazar','Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi'];
-const TR_MON = ['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
-function fmtDate(s){ const d=new Date(s+'T00:00'); return d.getDate()+' '+TR_MON[d.getMonth()]+' '+TR_DAYS[d.getDay()]; }
-function ago(ts){ const m=Math.round((Date.now()-ts)/60000); if(m<1)return 'şimdi'; if(m<60)return m+' dk önce'; const h=Math.round(m/60); if(h<24)return h+' sa önce'; return Math.round(h/24)+' gün önce'; }
-function esc(s){ return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-function isTrainingDay(dateStr){ const d=new Date(dateStr+'T00:00'); return S.trainingWeekdays.includes(d.getDay()); }
-function upcomingTrainings(n){ const out=[]; let d=new Date(); d.setHours(0,0,0,0); for(let i=0;out.length<n && i<60;i++){ const x=addDays(d,i); if(S.trainingWeekdays.includes(x.getDay())) out.push(iso(x)); } return out; }
-
-/* ============ Küçük yardımcılar ============ */
-function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.classList.remove('hidden'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.add('hidden'),2600); }
-function openSheet(html){ document.getElementById('sheetIn').innerHTML='<div class="grab"></div>'+html; document.getElementById('sheet').classList.remove('hidden'); }
-function closeSheet(){ document.getElementById('sheet').classList.add('hidden'); }
-document.getElementById('sheet').addEventListener('click',e=>{ if(e.target.id==='sheet' && S.me) closeSheet(); });
-
-/* Bildirim: prototipte koçun gelen kutusuna düşer, izin verildiyse telefonda bildirim de gösterir.
-   Gerçek sürümde sunucu, koçun telefonuna push gönderecek. */
-function notifyCoach(title, body){
-  S.inbox.unshift({id:uid(),title,body,at:Date.now(),read:false}); save();
-  if (isCoach()) showLocalNotification(title, body);
-  refreshBell();
-}
-async function showLocalNotification(title, body){
-  try{
-    if (!('Notification' in window) || Notification.permission!=='granted') return;
-    const reg = await navigator.serviceWorker?.getRegistration();
-    if (reg) reg.showNotification(title,{body,icon:'icons/icon-192.png'});
-    else new Notification(title,{body,icon:'icons/icon-192.png'});
-  }catch(e){}
-}
-function refreshBell(){
-  const b=document.getElementById('bellBadge');
-  let n = 0;
-  if (isCoach()) n = S.inbox.filter(x=>!x.read).length;
-  else n = S.announcements.filter(a=>a.at>S.seenAnn).length;
-  b.textContent=n; b.classList.toggle('hidden', n===0);
-}
-
-/* ============ Sekmeler ============ */
-const ICONS = {
-  takvim:'<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>',
-  duyuru:'<svg viewBox="0 0 24 24"><path d="M3 11v2a1 1 0 0 0 1 1h3l6 4V6L7 10H4a1 1 0 0 0-1 1z"/><path d="M17 8a5 5 0 0 1 0 8"/></svg>',
-  antrenman:'<svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="10" ry="6" transform="rotate(-35 12 12)"/><path d="M9 15l6-6M10 11l1 1M11.5 9.5l1 1M12.5 13l1 1"/></svg>',
-  agirlik:'<svg viewBox="0 0 24 24"><path d="M6 7v10M18 7v10M3 9v6M21 9v6M6 12h12"/></svg>',
-  merch:'<svg viewBox="0 0 24 24"><path d="M8 3l-5 3 2 5 3-1v11h8V10l3 1 2-5-5-3a4 4 0 0 1-8 0z"/></svg>'
-};
-const TABS = [['takvim','Takvim'],['duyuru','Duyuru'],['antrenman','Antrenman'],['agirlik','Ağırlık'],['merch','Merch']];
-let tab = 'takvim';
-let calMonth = (()=>{ const d=new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); })();
-let calSel = iso(new Date());
-
-function renderNav(){
-  document.getElementById('nav').innerHTML = TABS.map(([k,l])=>`<button data-tab="${k}" class="${k===tab?'on':''}">${ICONS[k]}<span>${l}</span></button>`).join('');
-  document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>{ tab=b.dataset.tab; render(); window.scrollTo(0,0); });
-}
-function render(){
-  renderNav();
-  document.getElementById('title').textContent = TABS.find(t=>t[0]===tab)[1];
-  const v=document.getElementById('view');
-  v.innerHTML = ({takvim:vTakvim,duyuru:vDuyuru,antrenman:vAntrenman,agirlik:vAgirlik,merch:vMerch})[tab]();
-  bind[tab] && bind[tab]();
-  refreshBell();
-}
-const bind = {};
-
-/* ----- Takvim ----- */
-function vTakvim(){
-  const y=calMonth.getFullYear(), m=calMonth.getMonth();
-  const first=new Date(y,m,1); const offset=(first.getDay()+6)%7; // Pazartesi başlangıç
-  const start=addDays(first,-offset); const todayS=iso(new Date());
-  let cells='';
-  for(let i=0;i<42;i++){
-    const d=addDays(start,i), s=iso(d);
-    const tr=S.trainingWeekdays.includes(d.getDay());
-    const ev=S.events.some(e=>e.date===s);
-    const ex=S.excuses.some(e=>e.date===s);
-    cells+=`<div class="d ${d.getMonth()!==m?'out':''} ${s===todayS?'today':''} ${tr?'tr':''} ${s===calSel?'sel':''}" data-d="${s}">${d.getDate()}
-      <span class="dots">${ev?'<i></i>':''}${ex?'<i class="x"></i>':''}</span></div>`;
-  }
-  const dayEvents=S.events.filter(e=>e.date===calSel);
-  const dayEx=S.excuses.filter(e=>e.date===calSel);
-  const tr=isTrainingDay(calSel);
-  return `
-  <div class="card">
-    <div class="cal-head">
-      <button class="btn ghost sm" id="prevM">‹</button>
-      <b>${TR_MON[m]} ${y}</b>
-      <button class="btn ghost sm" id="nextM">›</button>
-    </div>
-    <div class="cal">${['Pt','Sa','Ça','Pe','Cu','Ct','Pz'].map(x=>`<div class="dn">${x}</div>`).join('')}${cells}</div>
-    <div class="legend"><span><b style="background:var(--wine)"></b>Antrenman</span><span><b style="background:#fff;border-radius:50%;width:8px;height:8px"></b>Etkinlik</span><span><b style="background:var(--warn);border-radius:50%;width:8px;height:8px"></b>Mazeret var</span></div>
-  </div>
-  <h3>${fmtDate(calSel)}</h3>
-  ${tr?`<div class="card"><div class="row"><div class="grow"><b>Antrenman</b><div class="muted">${S.trainingTime} · ${esc(S.trainingPlace)}</div></div>
-     ${!isCoach()?`<button class="btn sm" data-excuse="${calSel}">Gelemeyeceğim</button>`:''}</div>
-     ${dayEx.length?`<div class="muted small" style="margin-top:8px">Gelemeyecek: ${dayEx.map(e=>esc(e.name)+' (#'+esc(e.no)+')').join(', ')}</div>`:''}</div>`:''}
-  ${dayEvents.map(e=>`<div class="card"><b>${esc(e.title)}</b><div class="muted">${esc(e.note)}</div>
-     ${isCoach()?`<button class="btn ghost sm" style="margin-top:8px" data-delev="${e.id}">Sil</button>`:''}</div>`).join('')}
-  ${!tr&&!dayEvents.length?'<div class="empty">Bu gün için plan yok.</div>':''}
-  ${isCoach()?`<button class="btn block" id="addEv">+ Etkinlik ekle</button>`:''}`;
-}
-bind.takvim = ()=>{
-  prevM.onclick=()=>{ calMonth=new Date(calMonth.getFullYear(),calMonth.getMonth()-1,1); render(); };
-  nextM.onclick=()=>{ calMonth=new Date(calMonth.getFullYear(),calMonth.getMonth()+1,1); render(); };
-  document.querySelectorAll('.cal .d').forEach(c=>c.onclick=()=>{ calSel=c.dataset.d; render(); });
-  bindExcuseButtons();
-  document.querySelectorAll('[data-delev]').forEach(b=>b.onclick=()=>{ S.events=S.events.filter(e=>e.id!==b.dataset.delev); save(); render(); });
-  const a=document.getElementById('addEv'); if(a) a.onclick=()=>{
-    openSheet(`<h2>Etkinlik ekle</h2>
-      <label>Tarih</label><input type="date" id="evD" value="${calSel}">
-      <label>Başlık</label><input id="evT" placeholder="Örn. Hazırlık maçı">
-      <label>Not</label><input id="evN" placeholder="Saat, yer...">
-      <button class="btn block" style="margin-top:16px" id="evSave">Kaydet</button>`);
-    evSave.onclick=()=>{ if(!evT.value.trim()) return toast('Başlık yazın'); S.events.push({id:uid(),date:evD.value,title:evT.value.trim(),note:evN.value.trim()}); save(); closeSheet(); render(); toast('Etkinlik eklendi'); };
-  };
-};
-
-/* ----- Mazeret ----- */
-function bindExcuseButtons(){
-  document.querySelectorAll('[data-excuse]').forEach(b=>b.onclick=()=>openExcuse(b.dataset.excuse));
-}
-function openExcuse(preset){
-  const days=upcomingTrainings(8);
-  openSheet(`<h2>Mazeret bildir</h2>
-    <div class="muted">Seçtiğin gün koça bildirim gider. Mazeretler takımdaki herkese görünür.</div>
-    <label>Gelemeyeceğin antrenman</label>
-    <select id="exD">${days.map(d=>`<option value="${d}" ${d===preset?'selected':''}>${fmtDate(d)} · ${S.trainingTime}</option>`).join('')}</select>
-    <label>Mazeret</label>
-    <textarea id="exR" placeholder="Örn. hastayım, iş, sınav..."></textarea>
-    <button class="btn block" style="margin-top:16px" id="exSave">Gönder</button>`);
-  exSave.onclick=()=>{
-    const r=exR.value.trim(); if(!r) return toast('Mazeret yazın');
-    if(S.excuses.some(e=>e.playerId===S.me.id && e.date===exD.value)) return toast('Bu gün için zaten mazeret bildirdin');
-    S.excuses.push({id:uid(),playerId:S.me.id,name:S.me.name,no:S.me.no,pos:S.me.pos,date:exD.value,reason:r,at:Date.now()});
-    save();
-    notifyCoach(`Mazeret: ${S.me.name} (#${S.me.no})`, `${fmtDate(exD.value)} antrenmanına gelemeyecek. ${r}`);
-    closeSheet(); render(); toast('Mazeretin koça iletildi');
-  };
-}
-
-/* ----- Duyuru ----- */
-function vDuyuru(){
-  const list=[...S.announcements].sort((a,b)=>b.at-a.at);
-  return `${isCoach()?`<button class="btn block" id="addAnn" style="margin-bottom:12px">+ Duyuru yap</button>`:''}
-  ${list.map(a=>`<div class="card"><div class="row"><b class="grow">${esc(a.title)}</b>${a.at>S.seenAnn&&!isCoach()?'<span class="pill red">Yeni</span>':''}</div>
-    <div style="margin-top:6px;white-space:pre-wrap">${esc(a.body)}</div>
-    <div class="muted small" style="margin-top:8px">${esc(a.by)} · ${ago(a.at)}</div>
-    ${isCoach()?`<button class="btn ghost sm" style="margin-top:8px" data-delann="${a.id}">Sil</button>`:''}</div>`).join('') || '<div class="empty">Henüz duyuru yok.</div>'}`;
-}
-bind.duyuru = ()=>{
-  if(!isCoach()){ S.seenAnn=Date.now(); save(); }
-  document.querySelectorAll('[data-delann]').forEach(b=>b.onclick=()=>{ S.announcements=S.announcements.filter(a=>a.id!==b.dataset.delann); save(); render(); });
-  const a=document.getElementById('addAnn'); if(a) a.onclick=()=>{
-    openSheet(`<h2>Duyuru yap</h2>
-      <label>Başlık</label><input id="anT">
-      <label>Metin</label><textarea id="anB"></textarea>
-      <div class="muted small" style="margin-top:8px">Gerçek sürümde tüm oyunculara bildirim gidecek.</div>
-      <button class="btn block" style="margin-top:16px" id="anSave">Yayınla</button>`);
-    anSave.onclick=()=>{ if(!anT.value.trim()) return toast('Başlık yazın'); S.announcements.push({id:uid(),at:Date.now(),by:S.me.name,title:anT.value.trim(),body:anB.value.trim()}); save(); closeSheet(); render(); toast('Duyuru yayınlandı'); };
-  };
-};
-
-/* ----- Antrenman ----- */
-function vAntrenman(){
-  const days=upcomingTrainings(4);
-  const total=S.players.length + (S.me && S.me.role==='player' && !S.players.some(p=>p.id===S.me.id)?1:0);
-  return `<div class="card"><div class="muted small">Antrenman günleri</div>
-    <b>${S.trainingWeekdays.map(d=>TR_DAYS[d]).join(', ')} · ${S.trainingTime}</b><div class="muted">${esc(S.trainingPlace)}</div>
-    ${isCoach()?`<button class="btn ghost sm" style="margin-top:10px" id="editTr">Düzenle</button>`:''}</div>
-  ${!isCoach()?`<button class="btn block" id="exBtn" style="margin-bottom:6px">Gelemeyeceğim, mazeret bildir</button>`:''}
-  <h3>Yaklaşan antrenmanlar</h3>
-  ${days.map(d=>{ const ex=S.excuses.filter(e=>e.date===d); return `<div class="card">
-     <div class="row"><b class="grow">${fmtDate(d)}</b><span class="pill ${ex.length?'warn':'ok'}">${ex.length? ex.length+' mazeret':'Tam kadro'}</span></div>
-     ${ex.map(e=>`<div class="row" style="margin-top:10px"><span class="pill">#${esc(e.no)}</span><div class="grow"><b>${esc(e.name)}</b> <span class="muted small">${esc(posShort(e.pos))}</span><div class="muted small">${esc(e.reason)}</div></div>
-       ${e.playerId===S.me.id?`<button class="btn ghost sm" data-delex="${e.id}">Geri al</button>`:''}</div>`).join('')}
-     </div>`; }).join('')}`;
-}
-bind.antrenman = ()=>{
-  const b=document.getElementById('exBtn'); if(b) b.onclick=()=>openExcuse();
-  document.querySelectorAll('[data-delex]').forEach(x=>x.onclick=()=>{ const e=S.excuses.find(e=>e.id===x.dataset.delex); S.excuses=S.excuses.filter(y=>y.id!==x.dataset.delex); save(); if(e) notifyCoach(`Mazeret geri alındı: ${e.name}`, `${fmtDate(e.date)} antrenmanına gelecek.`); render(); toast('Mazeret geri alındı'); });
-  const ed=document.getElementById('editTr'); if(ed) ed.onclick=()=>{
-    openSheet(`<h2>Antrenman ayarları</h2><label>Günler</label>
-      <div>${[1,2,3,4,5,6,0].map(d=>`<label style="display:flex;align-items:center;gap:10px;color:var(--text);margin:8px 0"><input type="checkbox" style="width:22px;height:22px;-webkit-appearance:checkbox;appearance:auto" value="${d}" ${S.trainingWeekdays.includes(d)?'checked':''}>${TR_DAYS[d]}</label>`).join('')}</div>
-      <label>Saat</label><input type="time" id="trT" value="${S.trainingTime}">
-      <label>Yer</label><input id="trP" value="${esc(S.trainingPlace)}">
-      <button class="btn block" style="margin-top:16px" id="trSave">Kaydet</button>`);
-    trSave.onclick=()=>{ S.trainingWeekdays=[...document.querySelectorAll('#sheetIn input[type=checkbox]:checked')].map(c=>+c.value); S.trainingTime=trT.value; S.trainingPlace=trP.value; save(); closeSheet(); render(); toast('Kaydedildi'); };
-  };
-};
-
-/* ----- Ağırlık (salon fotoğrafı) ----- */
-function vAgirlik(){
-  const mine=S.gym.filter(g=>g.playerId===S.me.id);
-  const weekStart=addDays(new Date(),-6).setHours(0,0,0,0);
-  const thisWeek=mine.filter(g=>g.at>=weekStart).length;
-  const list=isCoach()?S.gym:mine;
-  return `${!isCoach()?`<div class="card"><div class="row"><div class="grow"><div class="muted small">Son 7 gün</div><b style="font-size:22px">${thisWeek} salon günü</b></div>
-    <label class="btn" style="margin:0;color:#fff">📷 Fotoğraf ekle<input type="file" accept="image/*" id="gymIn" class="hidden"></label></div>
-    <div class="muted small" style="margin-top:8px">Salondayken fotoğraf çek, koç görsün.</div></div>`:
-    `<div class="card"><div class="muted small">Takımın son 7 günü</div><b style="font-size:22px">${S.gym.filter(g=>g.at>=weekStart).length} salon fotoğrafı</b></div>`}
-  <h3>${isCoach()?'Tüm oyuncular':'Fotoğraflarım'}</h3>
-  ${list.length?`<div class="photos">${[...list].sort((a,b)=>b.at-a.at).map(g=>`<figure><img src="${g.img}" alt=""><figcaption>${isCoach()?esc(g.name)+'<br>':''}${new Date(g.at).toLocaleDateString('tr-TR')}</figcaption></figure>`).join('')}</div>`
-   :'<div class="empty">Henüz fotoğraf yok.</div>'}`;
-}
-bind.agirlik = ()=>{
-  const i=document.getElementById('gymIn'); if(!i) return;
-  i.onchange=async()=>{
-    const f=i.files[0]; if(!f) return;
-    try{
-      const img=await shrink(f, 700, .7);
-      S.gym.push({id:uid(),playerId:S.me.id,name:S.me.name,img,at:Date.now()}); save();
-      notifyCoach(`Salon: ${S.me.name}`, 'Yeni salon fotoğrafı yükledi.');
-      render(); toast('Fotoğraf eklendi');
-    }catch(e){ toast('Fotoğraf yüklenemedi'); }
-  };
-};
-function shrink(file,max,q){
-  return new Promise((res,rej)=>{
-    const r=new FileReader(); r.onerror=rej;
-    r.onload=()=>{ const im=new Image(); im.onerror=rej; im.onload=()=>{
-      const s=Math.min(1,max/Math.max(im.width,im.height)); const c=document.createElement('canvas');
-      c.width=Math.round(im.width*s); c.height=Math.round(im.height*s); c.getContext('2d').drawImage(im,0,0,c.width,c.height);
-      res(c.toDataURL('image/jpeg',q)); }; im.src=r.result; };
-    r.readAsDataURL(file);
-  });
-}
-
-/* ----- Merch ----- */
-let merchSeg='urunler';
-const MERCH_ICON = {
-  jersey:'<svg viewBox="0 0 40 40"><path d="M13 5l-9 5 2 9 5-2v18h18V17l5 2 2-9-9-5c-1 3-4 4-7 4s-6-1-7-4z" fill="#c8323f" stroke="#fff" stroke-width="1.2"/><text x="20" y="29" font-family="Teko,Impact,sans-serif" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">93</text></svg>',
-  hoodie:'<svg viewBox="0 0 40 40"><path d="M14 6c1-2 11-2 12 0l8 5 3 18-5 1-2-12v18H10V18L8 30l-5-1 3-18z" fill="#1a0609" stroke="#c8323f" stroke-width="1.4"/><path d="M15 6c0 5 3 7 5 7s5-2 5-7" fill="none" stroke="#c8323f" stroke-width="1.4"/><rect x="14" y="26" width="12" height="5" rx="1" fill="none" stroke="#c8323f"/></svg>',
-  tee:'<svg viewBox="0 0 40 40"><path d="M14 6l-10 5 3 7 5-2v19h16V16l5 2 3-7-10-5c-1 3-3 4-6 4s-5-1-6-4z" fill="#3a0d18" stroke="#fff" stroke-width="1.2"/><path d="M12 22h16" stroke="#c8323f" stroke-width="2"/></svg>',
-  cap:'<svg viewBox="0 0 40 40"><path d="M6 25c0-9 6-15 14-15s14 6 14 15z" fill="#c8323f" stroke="#fff" stroke-width="1.2"/><path d="M4 25h32l-2 4H8z" fill="#1a0609" stroke="#fff" stroke-width="1.2"/><circle cx="20" cy="10" r="1.6" fill="#fff"/></svg>'
-};
-function vMerch(){
-  const P=id=>S.products.find(p=>p.id===id)||{name:'?',price:0};
-  const orders=isCoach()?S.orders:S.orders.filter(o=>o.playerId===S.me.id);
-  const st=o=>o.status==='odendi'?'<span class="pill ok">Ödendi</span>':'<span class="pill warn">Ödeme bekleniyor</span>';
-  const head=`<div class="seg"><button data-seg="urunler" class="${merchSeg==='urunler'?'on':''}">Ürünler</button><button data-seg="siparis" class="${merchSeg==='siparis'?'on':''}">${isCoach()?'Tüm siparişler':'Siparişlerim'} (${orders.length})</button></div>`;
-  if(merchSeg==='urunler') return head + S.products.map(p=>`<div class="card prod"><div class="ph">${MERCH_ICON[p.emoji]||''}</div>
-     <div class="grow"><b>${esc(p.name)}</b><div class="muted">${p.price} ₺</div></div>
-     ${!isCoach()?`<button class="btn sm" data-buy="${p.id}">Sipariş</button>`:''}</div>`).join('');
-  return head + (orders.length? [...orders].sort((a,b)=>b.at-a.at).map(o=>`<div class="card">
-     <div class="row"><b class="grow">${esc(P(o.productId).name)} · ${esc(o.size)} · ${o.qty} adet</b>${st(o)}</div>
-     <div class="muted small" style="margin-top:4px">${isCoach()?esc(o.name)+' (#'+esc(o.no)+') · ':''}${P(o.productId).price*o.qty} ₺ · ${ago(o.at)}</div>
-     ${isCoach()?`<button class="btn ${o.status==='odendi'?'ghost':''} sm" style="margin-top:10px" data-pay="${o.id}">${o.status==='odendi'?'Ödenmedi yap':'Ödendi olarak işaretle'}</button>`:''}
-     ${!isCoach()&&o.status!=='odendi'?`<div class="muted small" style="margin-top:8px">Ödemeyi aşağıdaki IBAN'a yap, açıklamaya adını yaz.</div><div class="iban" style="margin-top:6px">${IBAN}<br><span class="muted">${IBAN_NAME}</span></div>`:''}
-     </div>`).join('') : '<div class="empty">Sipariş yok.</div>');
-}
-bind.merch = ()=>{
-  document.querySelectorAll('[data-seg]').forEach(b=>b.onclick=()=>{ merchSeg=b.dataset.seg; render(); });
-  document.querySelectorAll('[data-pay]').forEach(b=>b.onclick=()=>{ const o=S.orders.find(o=>o.id===b.dataset.pay); o.status=o.status==='odendi'?'bekliyor':'odendi'; save(); render(); });
-  document.querySelectorAll('[data-buy]').forEach(b=>b.onclick=()=>{
-    const p=S.products.find(p=>p.id===b.dataset.buy);
-    openSheet(`<h2>${esc(p.name)}</h2><div class="muted">${p.price} ₺</div>
-      <label>Beden</label><select id="oS">${p.sizes.map(s=>`<option>${s}</option>`).join('')}</select>
-      <label>Adet</label><input type="number" id="oQ" min="1" max="10" value="1" inputmode="numeric">
-      <div class="card" style="margin-top:14px"><div class="muted small">Ödeme</div>
-        <div class="iban" style="margin-top:6px">${IBAN}<br><span class="muted">${IBAN_NAME}</span></div>
-        <button class="btn ghost sm" style="margin-top:8px" id="cpIban">IBAN'ı kopyala</button>
-        <div class="muted small" style="margin-top:8px">Ödemeyi yaptıktan sonra sorumlu kişi siparişini "Ödendi" olarak işaretleyecek.</div></div>
-      <button class="btn block" style="margin-top:12px" id="oSave">Siparişi ver</button>`);
-    cpIban.onclick=()=>{ navigator.clipboard?.writeText(IBAN.replace(/\s/g,'')).then(()=>toast('IBAN kopyalandı'),()=>toast('Kopyalanamadı')); };
-    oSave.onclick=()=>{ const q=Math.max(1,Math.min(10,parseInt(oQ.value)||1));
-      S.orders.push({id:uid(),playerId:S.me.id,name:S.me.name,no:S.me.no,productId:p.id,size:oS.value,qty:q,status:'bekliyor',at:Date.now()}); save();
-      notifyCoach(`Sipariş: ${S.me.name}`, `${p.name} ${oS.value} x${q}`);
-      closeSheet(); merchSeg='siparis'; render(); toast('Sipariş alındı'); };
-  });
-};
-
-/* ============ Bildirim kutusu ============ */
-document.getElementById('bellBtn').onclick=()=>{
-  if(isCoach()){
-    const list=S.inbox;
-    openSheet(`<h2>Bildirimler</h2>${list.length?list.map(n=>`<div class="card"><b>${esc(n.title)}</b><div class="muted small">${esc(n.body)}</div><div class="muted small" style="margin-top:4px">${ago(n.at)}</div></div>`).join(''):'<div class="empty">Bildirim yok.</div>'}`);
-    S.inbox.forEach(n=>n.read=true); save(); refreshBell();
-  } else { tab='duyuru'; render(); }
-};
-
-/* ============ Profil / giriş ============ */
-function profileForm(first){
-  const me=S.me||{};
-  return `${first?'<div style="text-align:center"><img src="icons/logo.png" style="width:110px"></div><h2 style="text-align:center">Hoş geldin</h2><div class="muted" style="text-align:center">Takım kartını doldur.</div>':'<h2>Profilim</h2>'}
-    <label>Adın soyadın</label><input id="pfN" value="${esc(me.name||'')}" autocomplete="name">
-    <label>Mevki</label><select id="pfP"><option value="">Mevkini seç</option>${Object.entries(POSITIONS).map(([g,l])=>`<optgroup label="${g}">${l.map(x=>`<option ${me.pos===x?'selected':''}>${x}</option>`).join('')}</optgroup>`).join('')}</select>
-    <label>Forma numarası</label><input id="pfNo" value="${esc(me.no||'')}" inputmode="numeric" maxlength="3" placeholder="Örn. 12">
-    <label>Rol (prototip için)</label>
-    <select id="pfR"><option value="player" ${me.role!=='coach'?'selected':''}>Oyuncu</option><option value="coach" ${me.role==='coach'?'selected':''}>Koç / antrenör</option></select>
-    <div class="muted small" style="margin-top:6px">Gerçek sürümde koç yetkisini sadece yönetici verecek.</div>
-    <button class="btn block" style="margin-top:16px" id="pfSave">${first?'Başla':'Kaydet'}</button>
-    ${!first?`<button class="btn ghost block" style="margin-top:8px" id="notifBtn">Bildirimlere izin ver</button>
-      <div class="muted small" style="margin-top:6px" id="notifInfo"></div>
-      <button class="btn ghost block" style="margin-top:8px" id="resetBtn">Deneme verilerini sıfırla</button>`:''}`;
-}
-function bindProfile(first){
-  pfSave.onclick=()=>{
-    const name=pfN.value.trim(), pos=pfP.value.trim(), no=pfNo.value.trim(), role=pfR.value;
-    if(!name||(!pos&&role==='player')||(!no&&role==='player')) return toast('Ad, mevki ve numara gerekli');
-    const id=S.me?.id||uid();
-    S.me={id,name,pos,no,role};
-    if(role==='player'){ const i=S.players.findIndex(p=>p.id===id); const p={id,name,pos,no}; if(i>=0) S.players[i]=p; else S.players.push(p); }
-    save(); closeSheet(); render(); toast(first?'Hoş geldin '+name.split(' ')[0]:'Kaydedildi');
-  };
-  if(!first){
-    const info=document.getElementById('notifInfo');
-    const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-    const ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
-    if(ios && !standalone) info.textContent='iPhone\'da bildirim için önce Paylaş › Ana Ekrana Ekle yapıp uygulamayı oradan açın.';
-    else if(!('Notification' in window)) info.textContent='Bu tarayıcı bildirimi desteklemiyor.';
-    else info.textContent='Durum: '+({granted:'izin verildi',denied:'reddedildi (ayarlardan açılmalı)',default:'henüz sorulmadı'})[Notification.permission];
-    notifBtn.onclick=async()=>{ if(!('Notification' in window)) return; const r=await Notification.requestPermission(); toast(r==='granted'?'Bildirimler açık':'İzin verilmedi'); bindProfile(false); };
-    resetBtn.onclick=()=>{ if(resetBtn.dataset.ok){ try{localStorage.removeItem(KEY);}catch(e){} location.reload(); } else { resetBtn.dataset.ok=1; resetBtn.textContent='Emin misin? Tekrar dokun'; } };
-  }
-}
-document.getElementById('profBtn').onclick=()=>{ openSheet(profileForm(false)); bindProfile(false); };
-
-/* ============ Başlangıç ============ */
-function start(){
-  document.getElementById('app').classList.remove('hidden');
-  render();
-  if(!S.me){ openSheet(profileForm(true)); bindProfile(true); }
-}
-setTimeout(()=>{ const c=document.getElementById('cover'); c.style.opacity=0; setTimeout(()=>c.remove(),500); start(); }, 1200);
-
-if('serviceWorker' in navigator && location.protocol.startsWith('http')){
-  navigator.serviceWorker.register('sw.js').catch(()=>{});
-}
-</script>
+<script type="module" src="app.js"></script>
 </body>
 </html>

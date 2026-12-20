@@ -1,0 +1,85 @@
+rules_version = '2';
+// Red Deers Firestore kuralları.
+// Kural: kayıt olan herkes "pending" (onay bekliyor) başlar ve takım verisini göremez.
+// Yönetici (admin) onaylayınca "player" ya da "coach" olur.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function meDoc() { return /databases/$(database)/documents/users/$(request.auth.uid); }
+    function me() { return get(meDoc()).data; }
+    function hasProfile() { return signedIn() && exists(meDoc()); }
+    function approved() { return hasProfile() && me().role in ['player', 'coach', 'admin']; }
+    function staff() { return hasProfile() && me().role in ['coach', 'admin']; }
+    function admin() { return hasProfile() && me().role == 'admin'; }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+    function unchanged(f) { return request.resource.data.get(f, null) == resource.data.get(f, null); }
+
+    // Üyeler
+    match /users/{uid} {
+      allow read: if isOwner(uid) || staff()
+                  || (approved() && resource.data.role in ['player', 'coach', 'admin']);
+      allow create: if isOwner(uid)
+                    && request.resource.data.role == 'pending'
+                    && request.resource.data.name is string
+                    && request.resource.data.name.size() > 0 && request.resource.data.name.size() < 60;
+      // Kişi kendi adını, mevkisini, numarasını değiştirebilir ama rolünü değiştiremez.
+      allow update: if (isOwner(uid) && unchanged('role') && unchanged('email')) || admin();
+      allow delete: if admin();
+    }
+
+    // Bildirim anahtarları: sadece sahibi yazar, kimse okuyamaz (sunucu fonksiyonu okur).
+    match /pushTokens/{uid} {
+      allow create, update: if isOwner(uid);
+      allow read, delete: if false;
+    }
+
+    // Takım ayarları (antrenman günleri, IBAN)
+    match /settings/{id} {
+      allow read: if approved();
+      allow write: if staff();
+    }
+
+    match /events/{id} {
+      allow read: if approved();
+      allow write: if staff();
+    }
+
+    match /announcements/{id} {
+      allow read: if approved();
+      allow write: if staff();
+    }
+
+    match /products/{id} {
+      allow read: if approved();
+      allow write: if staff();
+    }
+
+    // Mazeretler: herkes görür, oyuncu kendi adına ekler / geri alır.
+    match /excuses/{id} {
+      allow read: if approved();
+      allow create: if approved() && request.resource.data.playerId == request.auth.uid
+                    && request.resource.data.reason is string && request.resource.data.reason.size() < 500;
+      allow delete: if approved() && (resource.data.playerId == request.auth.uid || staff());
+      allow update: if false;
+    }
+
+    // Salon fotoğrafları: oyuncu kendininkini, koç hepsini görür.
+    match /gym/{id} {
+      allow read: if approved() && (resource.data.playerId == request.auth.uid || staff());
+      allow create: if approved() && request.resource.data.playerId == request.auth.uid
+                    && request.resource.data.img is string && request.resource.data.img.size() < 900000;
+      allow delete: if approved() && (resource.data.playerId == request.auth.uid || staff());
+      allow update: if false;
+    }
+
+    // Siparişler: oyuncu kendininkini görür, koç hepsini görür ve "ödendi" işaretler.
+    match /orders/{id} {
+      allow read: if approved() && (resource.data.playerId == request.auth.uid || staff());
+      allow create: if approved() && request.resource.data.playerId == request.auth.uid
+                    && request.resource.data.status == 'bekliyor';
+      allow update: if staff();
+      allow delete: if staff() || (approved() && resource.data.playerId == request.auth.uid && resource.data.status == 'bekliyor');
+    }
+  }
+}

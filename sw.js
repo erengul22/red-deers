@@ -1,7 +1,7 @@
-// Red Deers service worker: uygulamanın çevrimdışı açılmasını ve bildirim göstermesini sağlar.
-const CACHE = 'reddeers-v2';
-const FILES = ['./', './index.html', './manifest.json', './icons/logo.png',
-  './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
+// Red Deers service worker: uygulamanın hızlı/çevrimdışı açılmasını ve bildirim göstermesini sağlar.
+const CACHE = 'reddeers-v3';
+const FILES = ['./', './index.html', './app.js', './firebase-config.js', './vendor/firebase.js', './manifest.json',
+  './icons/logo.png', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
@@ -13,24 +13,31 @@ self.addEventListener('activate', e => {
     .then(() => self.clients.claim()));
 });
 
+// Kendi dosyalarımız: önce önbellekten hızlıca ver, arkada güncelle.
 self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET') return;
-  e.respondWith(caches.match(e.request).then(r => r || fetch(e.request)));
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  e.respondWith(caches.open(CACHE).then(async c => {
+    const hit = await c.match(e.request, { ignoreSearch: true });
+    const net = fetch(e.request).then(r => { if (r.ok) c.put(e.request, r.clone()); return r; }).catch(() => hit);
+    return hit || net;
+  }));
 });
 
-// Gerçek sürümde sunucudan gelen push buraya düşecek.
+// Sunucudan (Firebase Cloud Messaging) gelen bildirim.
 self.addEventListener('push', e => {
   let d = {};
-  try { d = e.data.json(); } catch (_) { d = { title: 'Red Deers', body: e.data ? e.data.text() : '' }; }
-  e.waitUntil(self.registration.showNotification(d.title || 'Red Deers', {
-    body: d.body || '', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: d.url || './'
+  try { d = e.data ? e.data.json() : {}; } catch (_) { d = { title: 'Red Deers', body: e.data ? e.data.text() : '' }; }
+  const m = d.data || d.notification || d;
+  e.waitUntil(self.registration.showNotification(m.title || 'Red Deers', {
+    body: m.body || '', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url: './' }
   }));
 });
 
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  e.waitUntil(self.clients.matchAll({ type: 'window' }).then(list => {
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
     if (list.length) return list[0].focus();
-    return self.clients.openWindow(e.notification.data || './');
+    return self.clients.openWindow('./');
   }));
 });
