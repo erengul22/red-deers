@@ -26,7 +26,7 @@ const DEFAULT_PRODUCTS = [
   { name: 'Şapka', price: 350, icon: 'cap', sizes: ['Standart'] }
 ];
 const MERCH_ICON = {
-  jersey: '<svg viewBox="0 0 40 40"><path d="M13 5l-9 5 2 9 5-2v18h18V17l5 2 2-9-9-5c-1 3-4 4-7 4s-6-1-7-4z" fill="#c8323f" stroke="#fff" stroke-width="1.2"/><text x="20" y="29" font-family="Teko,Impact,sans-serif" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">93</text></svg>',
+  jersey: '<svg viewBox="0 0 40 40"><path d="M13 5l-9 5 2 9 5-2v18h18V17l5 2 2-9-9-5c-1 3-4 4-7 4s-6-1-7-4z" fill="#c8323f" stroke="#fff" stroke-width="1.2"/><text x="20" y="29" font-family="Barlow Condensed,Impact,sans-serif" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">93</text></svg>',
   hoodie: '<svg viewBox="0 0 40 40"><path d="M14 6c1-2 11-2 12 0l8 5 3 18-5 1-2-12v18H10V18L8 30l-5-1 3-18z" fill="#1a0609" stroke="#c8323f" stroke-width="1.4"/><path d="M15 6c0 5 3 7 5 7s5-2 5-7" fill="none" stroke="#c8323f" stroke-width="1.4"/><rect x="14" y="26" width="12" height="5" rx="1" fill="none" stroke="#c8323f"/></svg>',
   tee: '<svg viewBox="0 0 40 40"><path d="M14 6l-10 5 3 7 5-2v19h16V16l5 2 3-7-10-5c-1 3-3 4-6 4s-5-1-6-4z" fill="#3a0d18" stroke="#fff" stroke-width="1.2"/><path d="M12 22h16" stroke="#c8323f" stroke-width="2"/></svg>',
   cap: '<svg viewBox="0 0 40 40"><path d="M6 25c0-9 6-15 14-15s14 6 14 15z" fill="#c8323f" stroke="#fff" stroke-width="1.2"/><path d="M4 25h32l-2 4H8z" fill="#1a0609" stroke="#fff" stroke-width="1.2"/><circle cx="20" cy="10" r="1.6" fill="#fff"/></svg>'
