@@ -17,7 +17,8 @@ const POSITIONS = {
 const ROLE_TR = { pending: 'Onay bekliyor', player: 'Oyuncu', coach: 'Koç', admin: 'Yönetici', rejected: 'Reddedildi' };
 const TR_DAYS = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
 const TR_MON = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
-const DEFAULT_SETTINGS = { trainingWeekdays: [2, 4, 6], trainingTime: '19:30', trainingPlace: 'Ana saha', iban: '', ibanName: '' };
+const DEFAULT_SLOTS = [{ d: 2, t: '18:30' }, { d: 4, t: '18:30' }, { d: 6, t: '12:00' }];
+const DEFAULT_SETTINGS = { trainingSlots: DEFAULT_SLOTS, trainingPlace: 'Ana saha', iban: '', ibanName: '' };
 const DEFAULT_PRODUCTS = [
   { name: 'Maç forması (numaralı)', price: 1200, icon: 'jersey', sizes: ['S', 'M', 'L', 'XL', 'XXL', '3XL'] },
   { name: 'Kapüşonlu sweat', price: 950, icon: 'hoodie', sizes: ['S', 'M', 'L', 'XL', 'XXL', '3XL'] },
@@ -359,8 +360,13 @@ function render() {
   const nx = $('nbX'); if (nx) nx.onclick = () => { local.hideNotifBanner = true; saveLocal(); render(); };
   refreshBadges();
 }
-function isTrainingDay(s) { return S.settings.trainingWeekdays.includes(new Date(s + 'T00:00').getDay()); }
-function upcomingTrainings(n) { const out = []; const d = today(); for (let i = 0; out.length < n && i < 60; i++) { const x = addDays(d, i); if (S.settings.trainingWeekdays.includes(x.getDay())) out.push(iso(x)); } return out; }
+// Antrenman programı: her gün için ayrı saat. trainingSlots = [{ d: haftanın günü (0=Pazar), t: 'SS:DD' }]
+function slots() { const s = S.settings.trainingSlots; return Array.isArray(s) ? s : DEFAULT_SLOTS; }
+function trainTime(day) { const x = slots().find(x => x.d === day); return x ? x.t : ''; }
+function isTrainWeekday(day) { return slots().some(x => x.d === day); }
+function timeOf(s) { return trainTime(new Date(s + 'T00:00').getDay()); }
+function isTrainingDay(s) { return isTrainWeekday(new Date(s + 'T00:00').getDay()); }
+function upcomingTrainings(n) { const out = []; const d = today(); for (let i = 0; out.length < n && i < 60; i++) { const x = addDays(d, i); if (isTrainWeekday(x.getDay())) out.push(iso(x)); } return out; }
 
 function notifBanner() {
   if (local.hideNotifBanner || !('Notification' in window) || Notification.permission !== 'default') return '';
@@ -376,7 +382,7 @@ function vTakvim() {
   let cells = '';
   for (let i = 0; i < 42; i++) {
     const d = addDays(start, i), s = iso(d);
-    const tr = S.settings.trainingWeekdays.includes(d.getDay());
+    const tr = isTrainWeekday(d.getDay());
     const ev = S.events.some(e => e.date === s), ex = S.excuses.some(e => e.date === s);
     cells += `<div class="d ${d.getMonth() !== m ? 'out' : ''} ${s === todayS ? 'today' : ''} ${tr ? 'tr' : ''} ${s === calSel ? 'sel' : ''}" data-d="${s}">${d.getDate()}<span class="dots">${ev ? '<i></i>' : ''}${ex ? '<i class="x"></i>' : ''}</span></div>`;
   }
@@ -388,7 +394,7 @@ function vTakvim() {
     <div class="legend"><span><b style="background:var(--wine)"></b>Antrenman</span><span><b style="background:#fff;border-radius:50%;width:8px;height:8px"></b>Etkinlik</span><span><b style="background:var(--warn);border-radius:50%;width:8px;height:8px"></b>Mazeret var</span></div>
   </div>
   <h3>${fmtDate(calSel)}</h3>
-  ${tr ? `<div class="card"><div class="row"><div class="grow"><b>Antrenman</b><div class="muted">${esc(S.settings.trainingTime)} · ${esc(S.settings.trainingPlace)}</div></div>
+  ${tr ? `<div class="card"><div class="row"><div class="grow"><b>Antrenman</b><div class="muted">${esc(timeOf(calSel))} · ${esc(S.settings.trainingPlace)}</div></div>
      ${!isStaff() && !past ? `<button class="btn sm" data-excuse="${calSel}">Gelemeyeceğim</button>` : ''}</div>
      ${dayEx.length ? `<div class="muted small" style="margin-top:8px">Gelemeyecek: ${dayEx.map(e => esc(e.name) + ' (#' + esc(e.no) + ')').join(', ')}</div>` : ''}</div>` : ''}
   ${dayEvents.map(e => `<div class="card"><b>${esc(e.title)}</b><div class="muted">${esc(e.note)}</div>
@@ -428,7 +434,7 @@ function openExcuse(preset) {
   openSheet(`<h2>Mazeret bildir</h2>
     <div class="muted">Seçtiğin gün koçlara bildirim gider. Mazeretler takımdaki herkese görünür.</div>
     <label for="exD">Gelemeyeceğin antrenman</label>
-    <select id="exD">${days.map(d => `<option value="${d}" ${d === preset ? 'selected' : ''}>${fmtDate(d)} · ${esc(S.settings.trainingTime)}</option>`).join('')}</select>
+    <select id="exD">${days.map(d => `<option value="${d}" ${d === preset ? 'selected' : ''}>${fmtDate(d)} · ${esc(timeOf(d))}</option>`).join('')}</select>
     <label for="exR">Mazeret</label>
     <textarea id="exR" maxlength="300" placeholder="Örn. sakatlık, iş, sınav..."></textarea>
     <button class="btn block" style="margin-top:16px" id="exSave">Gönder</button>`);
@@ -476,14 +482,14 @@ bind.duyuru = () => {
 function vAntrenman() {
   const days = upcomingTrainings(4), st = S.settings;
   return `<div class="card"><div class="muted small">Antrenman günleri</div>
-    <b>${st.trainingWeekdays.length ? [...st.trainingWeekdays].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => TR_DAYS[d]).join(', ') : 'Belirlenmedi'} · ${esc(st.trainingTime)}</b><div class="muted">${esc(st.trainingPlace)}</div>
+    ${slots().length ? [...slots()].sort((a, b) => ((a.d + 6) % 7) - ((b.d + 6) % 7)).map(x => `<div class="row" style="margin-top:4px"><b class="grow">${TR_DAYS[x.d]}</b><b class="num">${esc(x.t)}</b></div>`).join('') : '<b>Belirlenmedi</b>'}<div class="muted">${esc(st.trainingPlace)}</div>
     ${isStaff() ? `<button class="btn ghost sm" style="margin-top:10px" id="editTr">Düzenle</button>` : ''}</div>
   ${!isStaff() ? `<button class="btn block" id="exBtn" style="margin-bottom:6px">Gelemeyeceğim, mazeret bildir</button>` : ''}
   <h3>Yaklaşan antrenmanlar</h3>
   ${days.map(d => {
     const ex = S.excuses.filter(e => e.date === d);
     return `<div class="card">
-     <div class="row"><b class="grow">${fmtDate(d)}</b><span class="pill ${ex.length ? 'warn' : 'ok'}">${ex.length ? ex.length + ' mazeret' : 'Tam kadro'}</span></div>
+     <div class="row"><b class="grow">${fmtDate(d)} · ${esc(timeOf(d))}</b><span class="pill ${ex.length ? 'warn' : 'ok'}">${ex.length ? ex.length + ' mazeret' : 'Tam kadro'}</span></div>
      ${ex.map(e => `<div class="row" style="margin-top:10px"><span class="pill">#${esc(e.no)}</span><div class="grow"><b>${esc(e.name)}</b> <span class="muted small">${esc(posShort(e.pos))}</span><div class="muted small">${esc(e.reason)}</div></div>
        ${e.playerId === S.me.id ? `<button class="btn ghost sm" data-delex="${e.id}">Geri al</button>` : ''}</div>`).join('')}
      </div>`;
@@ -499,13 +505,14 @@ bind.antrenman = () => {
   }));
   const ed = $('editTr'); if (ed) ed.onclick = () => {
     const st = S.settings;
-    openSheet(`<h2>Antrenman ayarları</h2><label>Günler</label>
-      <div>${[1, 2, 3, 4, 5, 6, 0].map(d => `<label style="display:flex;align-items:center;gap:10px;color:var(--text);margin:8px 0"><input type="checkbox" style="width:22px;height:22px;-webkit-appearance:checkbox;appearance:auto" value="${d}" ${st.trainingWeekdays.includes(d) ? 'checked' : ''}>${TR_DAYS[d]}</label>`).join('')}</div>
-      <label for="trT">Saat</label><input type="time" id="trT" value="${esc(st.trainingTime)}">
+    openSheet(`<h2>Antrenman ayarları</h2><label>Günler ve saatler</label>
+      <div class="muted small">Antrenman olan günleri işaretle, yanına saatini yaz.</div>
+      <div>${[1, 2, 3, 4, 5, 6, 0].map(d => `<div class="row" style="margin:8px 0"><label style="display:flex;align-items:center;gap:10px;color:var(--text);margin:0;flex:1"><input type="checkbox" data-day="${d}" style="width:22px;height:22px;-webkit-appearance:checkbox;appearance:auto" ${isTrainWeekday(d) ? 'checked' : ''}>${TR_DAYS[d]}</label><input type="time" data-time="${d}" style="width:130px;margin:0" value="${esc(trainTime(d) || '18:30')}"></div>`).join('')}</div>
       <label for="trP">Yer</label><input id="trP" value="${esc(st.trainingPlace)}" maxlength="80">
       <button class="btn block" style="margin-top:16px" id="trSave">Kaydet</button>`);
     $('trSave').onclick = () => busy($('trSave'), async () => {
-      await B.saveSettings({ trainingWeekdays: [...document.querySelectorAll('#sheetIn input[type=checkbox]:checked')].map(c => +c.value), trainingTime: $('trT').value, trainingPlace: $('trP').value.trim() });
+      const trainingSlots = [...document.querySelectorAll('#sheetIn input[data-day]:checked')].map(c => ({ d: +c.dataset.day, t: document.querySelector(`#sheetIn input[data-time="${c.dataset.day}"]`).value || '18:30' }));
+      await B.saveSettings({ trainingSlots, trainingPlace: $('trP').value.trim() });
       closeSheet(); if (!LIVE) render(); toast('Kaydedildi');
     });
   };
@@ -570,19 +577,21 @@ function shrink(file, max, q) {
 let merchSeg = 'urunler';
 function vMerch() {
   const P = id => S.products.find(p => p.id === id) || { name: 'Silinmiş ürün', price: 0 };
+  const oName = o => (o.pname || P(o.productId).name) + (o.opt ? ' · ' + o.opt : '');
+  const oPrice = o => (o.price != null ? Number(o.price) : Number(P(o.productId).price)) || 0;
   const orders = isStaff() ? S.orders : S.orders.filter(o => o.playerId === S.me.id);
   const st = o => o.status === 'odendi' ? '<span class="pill ok">Ödendi</span>' : '<span class="pill warn">Ödeme bekleniyor</span>';
   const iban = S.settings.iban ? `<div class="iban">${esc(S.settings.iban)}<br><span class="muted">${esc(S.settings.ibanName)}</span></div>` : '<div class="muted small">IBAN henüz girilmedi.</div>';
   const head = `<div class="seg"><button data-seg="urunler" class="${merchSeg === 'urunler' ? 'on' : ''}">Ürünler</button><button data-seg="siparis" class="${merchSeg === 'siparis' ? 'on' : ''}">${isStaff() ? 'Tüm siparişler' : 'Siparişlerim'} (${orders.length})</button></div>`;
-  if (merchSeg === 'urunler') return head + S.products.map(p => `<div class="card prod"><div class="ph">${MERCH_ICON[p.icon] || MERCH_ICON.tee}</div>
-     <div class="grow"><b>${esc(p.name)}</b><div class="muted">${Number(p.price) || 0} ₺</div></div>
-     ${!isStaff() ? `<button class="btn sm" data-buy="${p.id}">Sipariş</button>` : `<button class="btn ghost sm" data-delp="${p.id}">Sil</button>`}</div>`).join('')
+  if (merchSeg === 'urunler') return head + S.products.map(p => `<div class="card prod"><div class="ph" ${p.img ? `data-zoom="${p.id}"` : ''}>${p.img ? `<img src="${p.img}" alt="">` : (MERCH_ICON[p.icon] || MERCH_ICON.tee)}</div>
+     <div class="grow"><b>${esc(p.name)}</b>${prodOpts(p).length > 1 ? prodOpts(p).map(o => `<div class="muted small">${esc(o.n)}: ${o.p} ₺</div>`).join('') : `<div class="muted">${prodOpts(p)[0].p} ₺</div>`}</div>
+     ${!isStaff() ? `<button class="btn sm" data-buy="${p.id}">Sipariş</button>` : `<div class="col"><button class="btn ghost sm" data-editp="${p.id}">Düzenle</button><button class="btn ghost sm" data-delp="${p.id}">Sil</button></div>`}</div>`).join('')
     + (isStaff() ? `<button class="btn block" id="addP">+ Ürün ekle</button><div class="card" style="margin-top:12px"><div class="muted small">Ödeme bilgisi</div>${iban}<button class="btn ghost sm" style="margin-top:8px" id="editIban">IBAN'ı düzenle</button></div>` : '');
-  const total = orders.filter(o => o.status !== 'odendi').reduce((s, o) => s + (Number(P(o.productId).price) || 0) * o.qty, 0);
-  return head + (isStaff() && orders.length ? `<div class="card"><div class="muted small">Bekleyen ödeme</div><b class="num">${total} ₺</b></div>` : '')
+  const total = orders.filter(o => o.status !== 'odendi').reduce((s, o) => s + oPrice(o) * o.qty, 0);
+  return head + (isStaff() && orders.length ? `<div class="card"><div class="row"><div class="grow"><div class="muted small">Bekleyen ödeme</div><b class="num">${total} ₺</b></div><button class="btn sm" id="xlsx">Excel'e aktar</button></div></div>` : '')
     + (orders.length ? [...orders].sort((a, b) => b.at - a.at).map(o => `<div class="card">
-     <div class="row"><b class="grow">${esc(P(o.productId).name)} · ${esc(o.size)} · ${o.qty} adet</b>${st(o)}</div>
-     <div class="muted small" style="margin-top:4px">${isStaff() ? esc(o.name) + ' (#' + esc(o.no) + ') · ' : ''}${(Number(P(o.productId).price) || 0) * o.qty} ₺ · ${ago(o.at)}</div>
+     <div class="row"><b class="grow">${esc(oName(o))} · ${esc(o.size)} · ${o.qty} adet</b>${st(o)}</div>
+     <div class="muted small" style="margin-top:4px">${isStaff() ? esc(o.name) + ' (#' + esc(o.no) + ') · ' : ''}${oPrice(o) * o.qty} ₺ · ${ago(o.at)}</div>
      ${isStaff() ? `<button class="btn ${o.status === 'odendi' ? 'ghost' : 'ok'} sm" style="margin-top:10px" data-pay="${o.id}">${o.status === 'odendi' ? 'Ödenmedi yap' : 'Ödendi olarak işaretle'}</button>` : ''}
      ${!isStaff() && o.status !== 'odendi' ? `<div class="muted small" style="margin-top:8px">Ödemeyi aşağıdaki IBAN'a yap, açıklamaya adını yaz.</div><div style="margin-top:6px">${iban}</div>` : ''}
      </div>`).join('') : '<div class="empty">Sipariş yok.</div>');
@@ -596,21 +605,10 @@ bind.merch = () => {
     if (!LIVE) render();
   }));
   document.querySelectorAll('[data-delp]').forEach(b => b.onclick = () => busy(b, async () => { await B.del('products', b.dataset.delp); if (!LIVE) render(); }));
-  const ap = $('addP'); if (ap) ap.onclick = () => {
-    openSheet(`<h2>Ürün ekle</h2>
-      <label for="pN">Ürün adı</label><input id="pN" maxlength="60">
-      <label for="pPr">Fiyat (₺)</label><input id="pPr" inputmode="numeric" type="number" min="0">
-      <label for="pS">Bedenler (virgülle)</label><input id="pS" value="S, M, L, XL, XXL">
-      <label for="pI">Görsel</label><select id="pI"><option value="jersey">Forma</option><option value="hoodie">Sweat</option><option value="tee">Tişört</option><option value="cap">Şapka</option></select>
-      <button class="btn block" style="margin-top:16px" id="pSave">Ekle</button>`);
-    $('pSave').onclick = () => {
-      const name = $('pN').value.trim(); if (!name) return toast('Ürün adı yazın');
-      busy($('pSave'), async () => {
-        await B.add('products', { name, price: Number($('pPr').value) || 0, sizes: $('pS').value.split(',').map(s => s.trim()).filter(Boolean), icon: $('pI').value });
-        closeSheet(); if (!LIVE) render();
-      });
-    };
-  };
+  const ap = $('addP'); if (ap) ap.onclick = () => productSheet(null);
+  document.querySelectorAll('[data-editp]').forEach(b => b.onclick = () => productSheet(S.products.find(p => p.id === b.dataset.editp)));
+  document.querySelectorAll('[data-zoom]').forEach(b => b.onclick = () => { const p = S.products.find(p => p.id === b.dataset.zoom); if (p) openSheet(`<img src="${p.img}" alt="" style="width:100%;border-radius:12px"><h2 style="margin-top:10px">${esc(p.name)}</h2>`); });
+  const xb = $('xlsx'); if (xb) xb.onclick = () => exportOrders();
   const ei = $('editIban'); if (ei) ei.onclick = () => {
     openSheet(`<h2>Ödeme bilgisi</h2>
       <label for="iI">IBAN</label><input id="iI" value="${esc(S.settings.iban)}" autocomplete="off" placeholder="TR..">
@@ -620,7 +618,9 @@ bind.merch = () => {
   };
   document.querySelectorAll('[data-buy]').forEach(b => b.onclick = () => {
     const p = S.products.find(p => p.id === b.dataset.buy);
-    openSheet(`<h2>${esc(p.name)}</h2><div class="muted">${Number(p.price) || 0} ₺</div>
+    const opts = prodOpts(p);
+    openSheet(`${p.img ? `<img src="${p.img}" alt="" style="width:100%;max-height:260px;object-fit:contain;border-radius:12px;background:#000">` : ''}<h2>${esc(p.name)}</h2>
+      ${opts.length > 1 ? `<label for="oO">Seçenek</label><select id="oO">${opts.map((o, i) => `<option value="${i}">${esc(o.n)} · ${o.p} ₺</option>`).join('')}</select>` : `<div class="muted">${opts[0].p} ₺</div>`}
       <label for="oS">Beden</label><select id="oS">${(p.sizes || ['Standart']).map(s => `<option>${esc(s)}</option>`).join('')}</select>
       <label for="oQ">Adet</label><input type="number" id="oQ" min="1" max="10" value="1" inputmode="numeric">
       <div class="card" style="margin-top:14px"><div class="muted small">Ödeme</div><div style="margin-top:6px">${S.settings.iban ? `<div class="iban">${esc(S.settings.iban)}<br><span class="muted">${esc(S.settings.ibanName)}</span></div><button class="btn ghost sm" style="margin-top:8px" id="cpIban">IBAN'ı kopyala</button>` : '<div class="muted small">IBAN henüz girilmedi.</div>'}</div>
@@ -629,12 +629,113 @@ bind.merch = () => {
     const cp = $('cpIban'); if (cp) cp.onclick = () => { navigator.clipboard?.writeText(S.settings.iban.replace(/\s/g, '')).then(() => toast('IBAN kopyalandı'), () => toast('Kopyalanamadı')); };
     $('oSave').onclick = () => busy($('oSave'), async () => {
       const q = Math.max(1, Math.min(10, parseInt($('oQ').value) || 1));
-      await B.add('orders', { playerId: S.me.id, name: S.me.name, no: S.me.no, productId: p.id, size: $('oS').value, qty: q, status: 'bekliyor', at: Date.now() });
-      B.notify('staff', `Sipariş: ${S.me.name}`, `${p.name} ${$('oS').value} x${q}`);
+      const o = opts[$('oO') ? +$('oO').value : 0];
+      await B.add('orders', { playerId: S.me.id, name: S.me.name, no: S.me.no, productId: p.id, pname: p.name, opt: opts.length > 1 ? o.n : '', price: o.p, size: $('oS').value, qty: q, status: 'bekliyor', at: Date.now() });
+      B.notify('staff', `Sipariş: ${S.me.name}`, `${p.name}${opts.length > 1 ? ' (' + o.n + ')' : ''} ${$('oS').value} x${q}`);
       closeSheet(); merchSeg = 'siparis'; if (!LIVE) render(); else render(); toast('Sipariş alındı');
     });
   });
 };
+
+// Ürün seçenekleri: [{ n: ad, p: fiyat }]. Seçenek yoksa ürünün kendi fiyatı tek seçenektir.
+function prodOpts(p) { return Array.isArray(p.options) && p.options.length ? p.options : [{ n: '', p: Number(p.price) || 0 }]; }
+function productSheet(p) {
+  const opts = p && Array.isArray(p.options) ? p.options.map(o => `${o.n} = ${o.p}`).join('\n') : '';
+  let img = p ? p.img || '' : '';
+  openSheet(`<h2>${p ? 'Ürünü düzenle' : 'Ürün ekle'}</h2>
+    <label for="pN">Ürün adı</label><input id="pN" maxlength="60" value="${esc(p ? p.name : '')}">
+    <label>Görsel</label>
+    <div class="row"><div class="ph-prev" id="pPrev">${img ? `<img src="${img}" alt="">` : '<span class="muted small">Yok</span>'}</div>
+      <label class="btn ghost sm" style="margin:0">Fotoğraf seç<input type="file" accept="image/*" id="pImg" hidden></label>
+      <button class="btn ghost sm" id="pImgX" ${img ? '' : 'hidden'}>Kaldır</button></div>
+    <label for="pPr">Fiyat (₺)</label><input id="pPr" inputmode="numeric" type="number" min="0" value="${p ? Number(p.price) || '' : ''}">
+    <label for="pO">Seçenekler (isteğe bağlı)</label>
+    <textarea id="pO" rows="4" placeholder="Takım (sweat + eşofman) = 2400&#10;Sadece sweat = 1300&#10;Sadece eşofman = 1200">${esc(opts)}</textarea>
+    <div class="muted small">Her satıra bir seçenek: ad = fiyat. Doluysa oyuncu sipariş verirken bunlardan birini seçer ve üstteki fiyat kullanılmaz.</div>
+    <label for="pS">Bedenler (virgülle)</label><input id="pS" value="${esc(p ? (p.sizes || []).join(', ') : 'S, M, L, XL, XXL')}">
+    <button class="btn block" style="margin-top:16px" id="pSave">${p ? 'Kaydet' : 'Ekle'}</button>`);
+  const prev = () => { $('pPrev').innerHTML = img ? `<img src="${img}" alt="">` : '<span class="muted small">Yok</span>'; $('pImgX').hidden = !img; };
+  $('pImg').onchange = async () => {
+    const f = $('pImg').files[0]; if (!f) return;
+    try { img = await shrink(f, 640, 0.72); prev(); } catch (e) { toast('Fotoğraf okunamadı'); }
+  };
+  $('pImgX').onclick = () => { img = ''; prev(); };
+  $('pSave').onclick = () => {
+    const name = $('pN').value.trim(); if (!name) return toast('Ürün adı yazın');
+    const lines = $('pO').value.split('\n').map(l => l.trim()).filter(Boolean);
+    const options = [];
+    for (const l of lines) {
+      const m = l.match(/^(.*?)[=:]\s*([\d.,]+)\s*(₺|tl)?$/i);
+      if (!m || !m[1].trim()) return toast('Seçenek satırı anlaşılmadı: ' + l);
+      options.push({ n: m[1].trim(), p: Number(m[2].replace(/\./g, '').replace(',', '.')) || 0 });
+    }
+    const data = { name, price: options.length ? Math.min(...options.map(o => o.p)) : Number($('pPr').value) || 0, options, img,
+      sizes: $('pS').value.split(',').map(s => s.trim()).filter(Boolean), icon: p ? p.icon || 'tee' : 'tee' };
+    busy($('pSave'), async () => {
+      if (p) await B.upd('products', p.id, data); else await B.add('products', data);
+      closeSheet(); if (!LIVE) render(); toast('Kaydedildi');
+    });
+  };
+}
+
+/* ----- Siparişleri Excel'e aktar (.xlsx, ek kütüphane olmadan) ----- */
+function exportOrders() {
+  const P = id => S.products.find(p => p.id === id) || {};
+  const rows = [['Tarih', 'Ad soyad', 'Forma no', 'Ürün', 'Seçenek', 'Beden', 'Adet', 'Birim fiyat (₺)', 'Toplam (₺)', 'Durum']];
+  [...S.orders].sort((a, b) => a.at - b.at).forEach(o => {
+    const price = (o.price != null ? Number(o.price) : Number(P(o.productId).price)) || 0;
+    rows.push([new Date(o.at).toLocaleString('tr-TR'), o.name || '', o.no || '', o.pname || P(o.productId).name || 'Silinmiş ürün', o.opt || '', o.size || '', Number(o.qty) || 0, price, price * (Number(o.qty) || 0), o.status === 'odendi' ? 'Ödendi' : 'Ödeme bekleniyor']);
+  });
+  const blob = makeXlsx(rows), fname = `red-deers-siparisler-${iso(new Date())}.xlsx`;
+  const file = new File([blob], fname, { type: blob.type });
+  if ((isIOS || /android/i.test(navigator.userAgent)) && navigator.canShare && navigator.canShare({ files: [file] })) {
+    navigator.share({ files: [file], title: 'Siparişler' }).catch(() => { });
+  } else {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fname;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+}
+function makeXlsx(rows) {
+  const x = v => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
+  const col = i => String.fromCharCode(65 + i);
+  const sheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>'
+    + [18, 22, 10, 28, 24, 10, 8, 16, 14, 18].map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('') + '</cols><sheetData>'
+    + rows.map((r, ri) => `<row r="${ri + 1}">` + r.map((v, ci) => {
+      const ref = col(ci) + (ri + 1), st = ri === 0 ? ' s="1"' : '';
+      return typeof v === 'number' ? `<c r="${ref}"${st}><v>${v}</v></c>` : `<c r="${ref}" t="inlineStr"${st}><is><t xml:space="preserve">${x(v)}</t></is></c>`;
+    }).join('') + '</row>').join('') + `</sheetData><autoFilter ref="A1:${col(rows[0].length - 1)}${rows.length}"/></worksheet>`;
+  const files = {
+    '[Content_Types].xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>',
+    '_rels/.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+    'xl/workbook.xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Siparişler" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">\'Siparişler\'!$A$1:$' + col(rows[0].length - 1) + '$' + rows.length + '</definedName></definedNames></workbook>',
+    'xl/_rels/workbook.xml.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
+    'xl/styles.xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
+    'xl/worksheets/sheet1.xml': sheet
+  };
+  return new Blob([zipStore(files)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+// Sıkıştırmasız ZIP (xlsx bir ZIP dosyasıdır).
+function zipStore(files) {
+  const enc = new TextEncoder(), crcT = zipStore.t || (zipStore.t = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; }));
+  const crc = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = crcT[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  const parts = [], central = []; let off = 0;
+  for (const [name, text] of Object.entries(files)) {
+    const nb = enc.encode(name), db = enc.encode(text), c = crc(db);
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+    h.setUint32(14, c, true); h.setUint32(18, db.length, true); h.setUint32(22, db.length, true); h.setUint16(26, nb.length, true);
+    parts.push(new Uint8Array(h.buffer), nb, db);
+    const ch = new DataView(new ArrayBuffer(46));
+    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true);
+    ch.setUint32(16, c, true); ch.setUint32(20, db.length, true); ch.setUint32(24, db.length, true); ch.setUint16(28, nb.length, true); ch.setUint32(42, off, true);
+    central.push(new Uint8Array(ch.buffer), nb);
+    off += 30 + nb.length + db.length;
+  }
+  const cs = central.reduce((s, b) => s + b.length, 0), n = Object.keys(files).length;
+  const e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, n, true); e.setUint16(10, n, true); e.setUint32(12, cs, true); e.setUint32(16, off, true);
+  return new Blob([...parts, ...central, new Uint8Array(e.buffer)]);
+}
 
 /* ================= Bildirim kutusu ve rozetler ================= */
 // Koç/yönetici için: son mazeretler, siparişler, salon fotoğrafları ve yeni kayıtlar.
@@ -666,20 +767,25 @@ $('usersBtn').onclick = () => openMembers();
 function openMembers() {
   const pend = pendingMembers(), mem = approvedMembers().sort((a, b) => (Number(a.no) || 999) - (Number(b.no) || 999));
   const rej = S.members.filter(m => m.role === 'rejected');
+  const del = m => `<button class="btn no sm" data-delm="${m.id}" aria-label="Sil">Sil</button>`;
   const row = m => `<div class="mrow"><span class="pill">#${esc(m.no || '-')}</span><div class="grow"><b>${esc(m.name)}</b><div class="muted small">${esc(m.pos || '')}${m.email ? ' · ' + esc(m.email) : ''}</div></div>`;
   openSheet(`<h2>Üyeler</h2>
     <h3>Onay bekleyenler (${pend.length})</h3>
-    <div class="card">${pend.length ? pend.map(m => `${row(m)}<button class="btn ok sm" data-appr="${m.id}">Onayla</button><button class="btn no sm" data-rej="${m.id}">Reddet</button></div>`).join('') : '<div class="muted">Bekleyen kayıt yok.</div>'}</div>
+    <div class="card">${pend.length ? pend.map(m => `${row(m)}<div class="acts"><button class="btn ok sm" data-appr="${m.id}">Onayla</button><button class="btn ghost sm" data-rej="${m.id}">Reddet</button>${del(m)}</div></div>`).join('') : '<div class="muted">Bekleyen kayıt yok.</div>'}</div>
     <h3>Takım (${mem.length})</h3>
-    <div class="card">${mem.map(m => `${row(m)}${m.id === S.me.id ? `<span class="pill">${ROLE_TR[m.role]}</span>` : `<select data-role="${m.id}" aria-label="Rol">${['player', 'coach', 'admin'].map(r => `<option value="${r}" ${m.role === r ? 'selected' : ''}>${ROLE_TR[r]}</option>`).join('')}<option value="rejected">Takımdan çıkar</option></select>`}</div>`).join('')}</div>
-    ${rej.length ? `<h3>Reddedilenler (${rej.length})</h3><div class="card">${rej.map(m => `${row(m)}<button class="btn ghost sm" data-appr="${m.id}">Onayla</button></div>`).join('')}</div>` : ''}
-    <div class="muted small">Koç: duyuru, etkinlik ve sipariş yönetir. Yönetici: ayrıca üyeleri onaylar.</div>`);
+    <div class="card">${mem.map(m => `${row(m)}${m.id === S.me.id ? `<span class="pill">${ROLE_TR[m.role]}</span>` : `<div class="acts"><select data-role="${m.id}" aria-label="Rol">${['player', 'coach', 'admin'].map(r => `<option value="${r}" ${m.role === r ? 'selected' : ''}>${ROLE_TR[r]}</option>`).join('')}<option value="rejected">Takımdan çıkar</option></select>${del(m)}</div>`}</div>`).join('')}</div>
+    ${rej.length ? `<h3>Reddedilenler (${rej.length})</h3><div class="card">${rej.map(m => `${row(m)}<div class="acts"><button class="btn ghost sm" data-appr="${m.id}">Onayla</button>${del(m)}</div></div>`).join('')}</div>` : ''}
+    <div class="muted small">Koç: duyuru, etkinlik ve sipariş yönetir. Yönetici: ayrıca üyeleri onaylar. Sil: kişiyi listeden tamamen kaldırır; tekrar girerse yeniden onay bekler.</div>`);
   const after = () => { if (!LIVE) render(); setTimeout(openMembers, LIVE ? 400 : 0); };
   document.querySelectorAll('[data-appr]').forEach(b => b.onclick = () => busy(b, async () => {
     await B.setRole(b.dataset.appr, 'player');
     B.notify('user:' + b.dataset.appr, 'Kaydın onaylandı', 'Red Deers uygulamasına hoş geldin!');
     toast('Onaylandı'); after();
   }));
+  document.querySelectorAll('[data-delm]').forEach(b => b.onclick = () => {
+    if (!b.dataset.ok) { b.dataset.ok = 1; b.textContent = 'Emin misin?'; return; }
+    busy(b, async () => { await B.removeMember(b.dataset.delm); toast('Silindi'); after(); });
+  });
   document.querySelectorAll('[data-rej]').forEach(b => b.onclick = () => busy(b, async () => { await B.setRole(b.dataset.rej, 'rejected'); toast('Reddedildi'); after(); }));
   document.querySelectorAll('[data-role]').forEach(s => s.onchange = async () => {
     try { await B.setRole(s.dataset.role, s.value); toast(s.value === 'rejected' ? 'Takımdan çıkarıldı' : 'Rol güncellendi'); after(); }
@@ -691,9 +797,10 @@ function openMembers() {
 $('profBtn').onclick = () => openProfile();
 function openProfile() {
   const me = S.me;
+  const notifOn = 'Notification' in window && Notification.permission === 'granted';
   const notifState = !('Notification' in window) ? 'Bu tarayıcı bildirimi desteklemiyor.'
     : (isIOS && !isStandalone()) ? 'iPhone\'da bildirim için önce Paylaş > Ana Ekrana Ekle yapıp uygulamayı oradan aç.'
-    : 'Durum: ' + ({ granted: 'açık', denied: 'kapalı (telefon ayarlarından açılmalı)', default: 'henüz açılmadı' })[Notification.permission];
+    : 'Durum: ' + ({ granted: 'açık ✓', denied: 'kapalı (telefon ayarlarından açılmalı)', default: 'henüz açılmadı' })[Notification.permission];
   openSheet(`<h2>Profilim</h2>
     <div class="muted small">${ROLE_TR[me.role] || ''}${me.email ? ' · ' + esc(me.email) : ''}</div>
     <label for="pfN">Adın soyadın</label><input id="pfN" value="${esc(me.name || '')}" maxlength="50">
@@ -701,7 +808,7 @@ function openProfile() {
     <label for="pfNo">Forma numarası</label><input id="pfNo" value="${esc(me.no || '')}" inputmode="numeric" maxlength="2">
     ${!LIVE ? `<label for="pfR">Rol (deneme için)</label><select id="pfR">${['player', 'coach', 'admin'].map(r => `<option value="${r}" ${me.role === r ? 'selected' : ''}>${ROLE_TR[r]}</option>`).join('')}</select>` : ''}
     <button class="btn block" style="margin-top:16px" id="pfSave">Kaydet</button>
-    <button class="btn ghost block" style="margin-top:8px" id="notifBtn">Bildirimlere izin ver</button>
+    ${notifOn ? '' : '<button class="btn ghost block" style="margin-top:8px" id="notifBtn">Bildirimlere izin ver</button>'}
     <div class="muted small" style="margin-top:6px">${notifState}</div>
     ${LIVE ? '<button class="btn ghost block" style="margin-top:8px" id="outBtn">Çıkış yap</button>' : '<button class="btn ghost block" style="margin-top:8px" id="resetBtn">Deneme verilerini sıfırla</button>'}
     ${!LIVE ? '<div class="demo">Deneme sürümü: veriler sadece bu telefonda.</div>' : ''}`);
@@ -711,7 +818,7 @@ function openProfile() {
     if (!p.name) return toast('Ad gerekli');
     busy($('pfSave'), async () => { await B.saveProfile(p); closeSheet(); render(); toast('Kaydedildi'); });
   };
-  $('notifBtn').onclick = () => enableNotifications();
+  const nbt = $('notifBtn'); if (nbt) nbt.onclick = () => enableNotifications();
   const o = $('outBtn'); if (o) o.onclick = () => { closeSheet(); B.signOut(); };
   const r = $('resetBtn'); if (r) r.onclick = () => {
     if (r.dataset.ok) { try { localStorage.removeItem(DEMO_KEY); } catch (e) { } location.reload(); }
