@@ -185,7 +185,6 @@ function startListeners() {
   listen(collection(db, 'announcements'), 'announcements');
   unsub.push(onSnapshot(collection(db, 'products'), snap => {
     S.products = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-    if (snap.empty && isAdmin() && !Live._seeded) { Live._seeded = true; DEFAULT_PRODUCTS.forEach(p => Live.add('products', p)); }
     scheduleRender();
   }));
   listen(query(collection(db, 'excuses'), where('date', '>=', iso(addDays(today(), -60)))), 'excuses');
