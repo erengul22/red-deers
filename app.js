@@ -737,7 +737,11 @@ async function enableNotifications() {
 
 /* ================= Başlangıç ================= */
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-  navigator.serviceWorker.register('sw.js').catch(() => { });
+  // Yeni sürüm yüklenince sayfayı bir kez yenile (eski deneme sürümü takılı kalmasın).
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloaded) { reloaded = true; location.reload(); } });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => { });
 }
 setTimeout(() => {
   const c = $('cover'); c.style.opacity = 0; setTimeout(() => c.remove(), 500);
