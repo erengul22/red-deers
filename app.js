@@ -198,7 +198,11 @@ const B = LIVE ? Live : Demo;
 
 /* ================= Küçük arayüz yardımcıları ================= */
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.add('hidden'), 2600); }
-function openSheet(html) { $('sheetIn').innerHTML = '<div class="grab"></div>' + html; $('sheet').classList.remove('hidden'); }
+function openSheet(html) {
+  $('sheetIn').innerHTML = '<button class="xbtn" id="sheetX" aria-label="Kapat">✕</button><div class="grab"></div>' + html;
+  $('sheet').classList.remove('hidden'); $('sheetIn').scrollTop = 0;
+  $('sheetX').onclick = closeSheet;
+}
 function closeSheet() { $('sheet').classList.add('hidden'); }
 $('sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
 async function busy(btn, fn) {
