@@ -1,5 +1,5 @@
 // Red Deers service worker: uygulamanın hızlı/çevrimdışı açılmasını ve bildirim göstermesini sağlar.
-const CACHE = 'reddeers-v9';
+const CACHE = 'reddeers-v10';
 const FILES = ['./', './index.html', './app.js', './firebase-config.js', './vendor/firebase.js', './manifest.json',
   './icons/logo.png', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 

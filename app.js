@@ -59,6 +59,9 @@ const saveLocal = () => lsSet('reddeers-local', local);
 const isStaff = () => S.me && ['coach', 'admin'].includes(S.me.role);
 const isAdmin = () => S.me && S.me.role === 'admin';
 const approvedMembers = () => S.members.filter(m => ['player', 'coach', 'admin'].includes(m.role));
+// excuses koleksiyonu iki durumu tutar: status 'geliyor' = katılım onayı, diğerleri = mazeret (gelemiyor).
+const EX = () => S.excuses.filter(e => e.status !== 'geliyor');
+const myRsvp = d => S.excuses.find(e => e.playerId === S.me.id && e.date === d);
 const pendingMembers = () => S.members.filter(m => m.role === 'pending');
 
 /* ================= Deneme modu veri katmanı ================= */
@@ -392,10 +395,10 @@ function vTakvim() {
   for (let i = 0; i < 42; i++) {
     const d = addDays(start, i), s = iso(d);
     const tr = isTrainWeekday(d.getDay());
-    const ev = S.events.some(e => e.date === s), ex = S.excuses.some(e => e.date === s);
+    const ev = S.events.some(e => e.date === s), ex = EX().some(e => e.date === s);
     cells += `<div class="d ${d.getMonth() !== m ? 'out' : ''} ${s === todayS ? 'today' : ''} ${tr ? 'tr' : ''} ${s === calSel ? 'sel' : ''}" data-d="${s}">${d.getDate()}<span class="dots">${ev ? '<i></i>' : ''}${ex ? '<i class="x"></i>' : ''}</span></div>`;
   }
-  const dayEvents = S.events.filter(e => e.date === calSel), dayEx = S.excuses.filter(e => e.date === calSel), tr = isTrainingDay(calSel);
+  const dayEvents = S.events.filter(e => e.date === calSel), dayEx = EX().filter(e => e.date === calSel), tr = isTrainingDay(calSel);
   const past = calSel < todayS;
   return `<div class="card">
     <div class="cal-head"><button class="btn ghost sm" id="prevM" aria-label="Önceki ay">‹</button><b>${TR_MON[m]} ${y}</b><button class="btn ghost sm" id="nextM" aria-label="Sonraki ay">›</button></div>
@@ -449,8 +452,10 @@ function openExcuse(preset) {
     <button class="btn block" style="margin-top:16px" id="exSave">Gönder</button>`);
   $('exSave').onclick = () => {
     const r = $('exR').value.trim(), date = $('exD').value; if (!r) return toast('Mazeret yazın');
-    if (S.excuses.some(e => e.playerId === S.me.id && e.date === date)) return toast('Bu gün için zaten mazeret bildirdin');
+    if (EX().some(e => e.playerId === S.me.id && e.date === date)) return toast('Bu gün için zaten mazeret bildirdin');
+    const prev = myRsvp(date);
     busy($('exSave'), async () => {
+      if (prev) await B.del('excuses', prev.id);
       await B.add('excuses', { playerId: S.me.id, name: S.me.name, no: S.me.no, pos: S.me.pos, date, reason: r, at: Date.now() });
       B.notify('staff', `Mazeret: ${S.me.name} (#${S.me.no})`, `${fmtDate(date)} antrenmanına gelemeyecek. ${r}`);
       closeSheet(); if (!LIVE) render(); toast('Mazeretin koçlara iletildi');
@@ -493,19 +498,38 @@ function vAntrenman() {
   return `<div class="card"><div class="muted small">Antrenman günleri</div>
     ${slots().length ? [...slots()].sort((a, b) => ((a.d + 6) % 7) - ((b.d + 6) % 7)).map(x => `<div class="row" style="margin-top:4px"><b class="grow">${TR_DAYS[x.d]}</b><b class="num">${esc(x.t)}</b></div>`).join('') : '<b>Belirlenmedi</b>'}<div class="muted">${esc(st.trainingPlace)}</div>
     ${isStaff() ? `<button class="btn ghost sm" style="margin-top:10px" id="editTr">Düzenle</button>` : ''}</div>
-  ${!isStaff() ? `<button class="btn block" id="exBtn" style="margin-bottom:6px">Gelemeyeceğim, mazeret bildir</button>` : ''}
   <h3>Yaklaşan antrenmanlar</h3>
   ${days.map(d => {
-    const ex = S.excuses.filter(e => e.date === d);
+    const all = S.excuses.filter(e => e.date === d), ex = all.filter(e => e.status !== 'geliyor'), go = all.filter(e => e.status === 'geliyor');
+    const answered = new Set(all.map(e => e.playerId));
+    const noAns = S.members.filter(m => m.role === 'player' && !answered.has(m.id)).sort((a, b) => (Number(a.no) || 999) - (Number(b.no) || 999));
+    const mine = myRsvp(d), isGo = mine && mine.status === 'geliyor', isEx = mine && !isGo;
+    const chip = m => `<span class="chip">#${esc(m.no || '-')} ${esc(m.name)}</span>`;
     return `<div class="card">
-     <div class="row"><b class="grow">${fmtDate(d)} · ${esc(timeOf(d))}</b><span class="pill ${ex.length ? 'warn' : 'ok'}">${ex.length ? ex.length + ' mazeret' : 'Tam kadro'}</span></div>
-     ${ex.map(e => `<div class="row" style="margin-top:10px"><span class="pill">#${esc(e.no)}</span><div class="grow"><b>${esc(e.name)}</b> <span class="muted small">${esc(posShort(e.pos))}</span><div class="muted small">${esc(e.reason)}</div></div>
+     <div class="row"><b class="grow">${fmtDate(d)} · ${esc(timeOf(d))}</b></div>
+     <div class="rsvp-sum"><span class="pill ok">${go.length} geliyor</span><span class="pill ${ex.length ? 'warn' : ''}">${ex.length} gelemiyor</span><span class="pill">${noAns.length} cevap yok</span></div>
+     ${S.me.role === 'player' ? `<div class="rsvp"><button class="btn sm ${isGo ? 'ok' : 'ghost'}" data-go="${d}">${isGo ? '✓ ' : ''}Geliyorum</button><button class="btn sm ${isEx ? 'no' : 'ghost'}" data-nogo="${d}">${isEx ? '✓ ' : ''}Gelemiyorum</button></div>` : ''}
+     ${ex.length ? `<div class="muted small" style="margin-top:12px">Gelemeyecekler</div>` : ''}
+     ${ex.map(e => `<div class="row" style="margin-top:8px"><span class="pill">#${esc(e.no)}</span><div class="grow"><b>${esc(e.name)}</b> <span class="muted small">${esc(posShort(e.pos))}</span><div class="muted small">${esc(e.reason)}</div></div>
        ${e.playerId === S.me.id ? `<button class="btn ghost sm" data-delex="${e.id}">Geri al</button>` : ''}</div>`).join('')}
+     ${go.length ? `<div class="muted small" style="margin-top:12px">Gelecekler</div><div class="chips">${go.map(chip).join('')}</div>` : ''}
+     ${isStaff() && noAns.length ? `<div class="muted small" style="margin-top:12px">Cevap vermeyenler</div><div class="chips">${noAns.map(chip).join('')}</div>` : ''}
      </div>`;
   }).join('') || '<div class="empty">Antrenman günü belirlenmedi.</div>'}`;
 }
 bind.antrenman = () => {
-  const b = $('exBtn'); if (b) b.onclick = () => openExcuse();
+  document.querySelectorAll('[data-go]').forEach(x => x.onclick = () => busy(x, async () => {
+    const d = x.dataset.go, mine = myRsvp(d);
+    if (mine && mine.status === 'geliyor') { await B.del('excuses', mine.id); if (!LIVE) render(); return; }
+    if (mine) { await B.del('excuses', mine.id); B.notify('staff', `Mazeret geri alındı: ${S.me.name}`, `${fmtDate(d)} antrenmanına gelecek.`); }
+    await B.add('excuses', { playerId: S.me.id, name: S.me.name, no: S.me.no, pos: S.me.pos, date: d, reason: '', status: 'geliyor', at: Date.now() });
+    if (!LIVE) render(); toast('Görüşürüz sahada!');
+  }));
+  document.querySelectorAll('[data-nogo]').forEach(x => x.onclick = () => {
+    const d = x.dataset.nogo, mine = myRsvp(d);
+    if (mine && mine.status !== 'geliyor') return toast('Mazeretin zaten iletildi. Geri almak için "Geri al"a bas.');
+    openExcuse(d);
+  });
   document.querySelectorAll('[data-delex]').forEach(x => x.onclick = () => busy(x, async () => {
     const e = S.excuses.find(e => e.id === x.dataset.delex);
     await B.del('excuses', x.dataset.delex);
@@ -750,7 +774,7 @@ function zipStore(files) {
 // Koç/yönetici için: son mazeretler, siparişler, salon fotoğrafları ve yeni kayıtlar.
 function inboxItems() {
   const items = [];
-  S.excuses.forEach(e => items.push({ at: e.at, title: `Mazeret: ${e.name} (#${e.no})`, body: `${fmtDate(e.date)} · ${e.reason}` }));
+  EX().forEach(e => items.push({ at: e.at, title: `Mazeret: ${e.name} (#${e.no})`, body: `${fmtDate(e.date)} · ${e.reason}` }));
   S.orders.forEach(o => { const p = S.products.find(p => p.id === o.productId); items.push({ at: o.at, title: `Sipariş: ${o.name}`, body: `${p ? p.name : ''} ${o.size} x${o.qty}` }); });
   S.gym.forEach(g => items.push({ at: g.at, title: `Salon: ${g.name}`, body: 'Yeni salon fotoğrafı' }));
   if (isAdmin()) pendingMembers().forEach(m => items.push({ at: m.at || 0, title: `Yeni kayıt: ${m.name}`, body: 'Onay bekliyor' }));
